@@ -100,6 +100,7 @@ describe('sync-queue', () => {
         session_id: 'sess-a',
         client_duration_ms: 95_000,
         splits_ms: [95_000],
+        qr_token: 'MNTREALETESTQR234567',
       },
       t0,
     );
@@ -139,7 +140,7 @@ describe('sync-queue', () => {
     unsubscribe = onSyncQueueStatus((ev) => events.push(ev));
 
     let online = false;
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => {
       if (!online) {
         throw new TypeError('NetworkError');
       }
@@ -162,6 +163,7 @@ describe('sync-queue', () => {
       session_id: 'sess-retry',
       client_duration_ms: 90_000,
       splits_ms: [90_000],
+      qr_token: 'MNTREALETESTQR234567',
     });
 
     const stopLifecycle = initSyncQueueLifecycle();
@@ -183,6 +185,14 @@ describe('sync-queue', () => {
     expect(getPendingFinishes()).toHaveLength(0);
     expect(events.some((e) => e.type === 'synced' && e.session_id === 'sess-retry')).toBe(true);
 
+    const lastSuccessCall = fetchMock.mock.calls.at(-1);
+    const parsedRetryBody = JSON.parse(String(lastSuccessCall?.[1]?.body ?? '{}')) as Record<
+      string,
+      unknown
+    >;
+    expect(parsedRetryBody.qr_token).toBe('MNTREALETESTQR234567');
+    expect(parsedRetryBody.session_id).toBe('sess-retry');
+
     // Also verify visibilityState === 'visible' triggers flush for newly queued item
     online = false;
     enqueueFinish({
@@ -190,6 +200,7 @@ describe('sync-queue', () => {
       session_id: 'sess-vis',
       client_duration_ms: 88_000,
       splits_ms: null,
+      qr_token: 'MNTREALETESTQR234567',
     });
     online = true;
     documentMock.visibilityState = 'visible';
@@ -197,6 +208,14 @@ describe('sync-queue', () => {
     await new Promise((r) => setTimeout(r, 15));
     expect(getPendingFinishes()).toHaveLength(0);
     expect(events.some((e) => e.type === 'synced' && e.session_id === 'sess-vis')).toBe(true);
+
+    const lastVisCall = fetchMock.mock.calls.at(-1);
+    const parsedVisBody = JSON.parse(String(lastVisCall?.[1]?.body ?? '{}')) as Record<
+      string,
+      unknown
+    >;
+    expect(parsedVisBody.qr_token).toBe('MNTREALETESTQR234567');
+    expect(parsedVisBody.session_id).toBe('sess-vis');
 
     stopLifecycle();
     expect(windowMock.listenerCount('online')).toBe(0);

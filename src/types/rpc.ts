@@ -46,6 +46,8 @@ export interface StartSessionParams {
   track_id: string;
   laps_target: number;
   mode: SessionMode;
+  qr_token: string;
+  countdown_s: number;
 }
 
 export interface StartSessionResult {
@@ -58,6 +60,7 @@ export interface FinishSessionParams {
   session_id: string;
   client_duration_ms: number;
   splits_ms?: number[] | null;
+  qr_token: string;
 }
 
 export interface FinishSessionResult {

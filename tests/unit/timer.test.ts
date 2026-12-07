@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_COUNTDOWN_S, STOP_QR_WINDOW_MS } from '../../src/config';
+import { getStoredCountdownSec, saveStoredCountdownSec } from '../../src/lib/storage';
 import {
+  canRecordLapSplit,
   cancelStop,
   clearTimer,
+  expirePendingStop,
+  getCountdownRemainingMs,
   getElapsedMs,
+  getStopValidationRemainingMs,
   getTimerState,
+  isInCountdown,
   recordLapSplit,
   requestStop,
   startTimer,
@@ -98,5 +105,105 @@ describe('timer engine', () => {
 
     clearTimer();
     expect(getTimerState()).toBeNull();
+  });
+
+  it('handles countdown with future startedAtClientMs and simulated screen lock transition', () => {
+    const t0 = 1_700_000_000_000;
+    const countdownSec = 10;
+    const startedAtMs = t0 + countdownSec * 1_000;
+
+    startTimer('sess-cd', 'parco-1', 'run', 3, startedAtMs, countdownSec);
+
+    const reloaded = getTimerState();
+    expect(reloaded).not.toBeNull();
+    expect(reloaded?.countdownSec).toBe(10);
+
+    // During countdown
+    expect(isInCountdown(reloaded!, t0 + 3_500)).toBe(true);
+    expect(getCountdownRemainingMs(reloaded!, t0 + 3_500)).toBe(6_500);
+    expect(getElapsedMs(reloaded!, t0 + 3_500)).toBe(0);
+
+    // Simulated screen lock across the countdown boundary (+25s from t0 -> +15s elapsed)
+    const afterLockMs = t0 + 25_000;
+    expect(isInCountdown(reloaded!, afterLockMs)).toBe(false);
+    expect(getCountdownRemainingMs(reloaded!, afterLockMs)).toBe(0);
+    expect(getElapsedMs(reloaded!, afterLockMs)).toBe(15_000);
+  });
+
+  it('blocks recordLapSplit and requestStop during countdown', () => {
+    const t0 = 1_700_000_000_000;
+    const startedAtMs = t0 + 5_000;
+    const state = startTimer('sess-cd-block', 'parco-1', 'run', 3, startedAtMs, 5);
+
+    expect(canRecordLapSplit(state, t0 + 2_000)).toBe(false);
+    expect(recordLapSplit(t0 + 2_000)).toBeNull();
+    expect(requestStop(t0 + 2_000)).toBeNull();
+    expect(getTimerState()?.pendingStopAtClientMs).toBeNull();
+    expect(getTimerState()?.splitsMs).toEqual([]);
+
+    // Once countdown finishes, both actions are allowed
+    expect(canRecordLapSplit(state, startedAtMs)).toBe(true);
+    expect(recordLapSplit(startedAtMs + 60_000)?.lapCount).toBe(1);
+    expect(requestStop(startedAtMs + 90_000)?.pendingStopAtClientMs).toBe(startedAtMs + 90_000);
+  });
+
+  it('caps GIRO splits at lapsTarget - 1 and blocks splits when lapsTarget === 1', () => {
+    const startMs = 1_700_000_000_000;
+
+    // 1-lap session: GIRO is never allowed
+    const singleLap = startTimer('sess-1lap', 'parco-1', 'run', 1, startMs);
+    expect(canRecordLapSplit(singleLap, startMs + 10_000)).toBe(false);
+    expect(recordLapSplit(startMs + 10_000)).toBeNull();
+
+    // 3-lap session: at most 2 splits (lapsTarget - 1)
+    const threeLaps = startTimer('sess-3laps', 'parco-1', 'run', 3, startMs);
+    expect(canRecordLapSplit(threeLaps, startMs + 10_000)).toBe(true);
+
+    const s1 = recordLapSplit(startMs + 60_000);
+    expect(s1?.lapCount).toBe(1);
+    expect(canRecordLapSplit(s1!.state, startMs + 61_000)).toBe(true);
+
+    const s2 = recordLapSplit(startMs + 125_000);
+    expect(s2?.lapCount).toBe(2);
+    expect(canRecordLapSplit(s2!.state, startMs + 126_000)).toBe(false);
+
+    // 3rd split must be blocked (final lap is closed by STOP)
+    expect(recordLapSplit(startMs + 180_000)).toBeNull();
+    expect(getTimerState()?.splitsMs).toEqual([60_000, 125_000]);
+  });
+
+  it('tracks 60s stop validation countdown and expires pendingStop back to real elapsed time', () => {
+    const startMs = 1_700_000_000_000;
+    const running = startTimer('sess-stop-win', 'parco-1', 'run', 5, startMs);
+
+    expect(getStopValidationRemainingMs(running, STOP_QR_WINDOW_MS, startMs + 10_000)).toBe(0);
+
+    const stopAtMs = startMs + 120_000;
+    const stopped = requestStop(stopAtMs)!;
+    expect(stopped.pendingStopAtClientMs).toBe(stopAtMs);
+
+    // 20s into the 60s stop validation window
+    expect(getStopValidationRemainingMs(stopped, STOP_QR_WINDOW_MS, stopAtMs + 20_000)).toBe(40_000);
+    const beforeExpiry = expirePendingStop(STOP_QR_WINDOW_MS, stopAtMs + 59_999);
+    expect(beforeExpiry.expired).toBe(false);
+    expect(beforeExpiry.state?.pendingStopAtClientMs).toBe(stopAtMs);
+    expect(getElapsedMs(beforeExpiry.state!, stopAtMs + 59_999)).toBe(120_000);
+
+    // At 60s boundary -> expires, unfreezes, and elapsed resumes from real time (+180s)
+    expect(getStopValidationRemainingMs(stopped, STOP_QR_WINDOW_MS, stopAtMs + 60_000)).toBe(0);
+    const afterExpiry = expirePendingStop(STOP_QR_WINDOW_MS, stopAtMs + 60_000);
+    expect(afterExpiry.expired).toBe(true);
+    expect(afterExpiry.state?.pendingStopAtClientMs).toBeNull();
+    expect(getTimerState()?.pendingStopAtClientMs).toBeNull();
+    expect(getElapsedMs(afterExpiry.state!, stopAtMs + 65_000)).toBe(185_000);
+  });
+
+  it('persists valid countdownSec preference and falls back to default for invalid values', () => {
+    expect(getStoredCountdownSec()).toBe(DEFAULT_COUNTDOWN_S);
+    expect(saveStoredCountdownSec(15)).toBe(true);
+    expect(getStoredCountdownSec()).toBe(15);
+
+    localStorage.setItem('pal_v1_countdown_sec', JSON.stringify(99));
+    expect(getStoredCountdownSec()).toBe(DEFAULT_COUNTDOWN_S);
   });
 });

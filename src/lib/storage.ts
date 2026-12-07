@@ -3,6 +3,7 @@
  * Non usa mai cookie (`document.cookie`) e gestisce in sicurezza SSR o modalità privata.
  */
 
+import { COUNTDOWN_OPTIONS, DEFAULT_COUNTDOWN_S } from '../config';
 import type { SessionMode, TrackInfo } from '../types/rpc';
 
 export const STORAGE_PREFIX = 'pal_v1_';
@@ -11,6 +12,7 @@ const KEYS = {
   profile: `${STORAGE_PREFIX}profile`,
   timer: `${STORAGE_PREFIX}active_timer`,
   finishQueue: `${STORAGE_PREFIX}finish_queue`,
+  countdownSec: `${STORAGE_PREFIX}countdown_sec`,
   trackPrefix: `${STORAGE_PREFIX}track_`,
 } as const;
 
@@ -27,6 +29,7 @@ export interface ActiveTimerState {
   startedAtClientMs: number;
   splitsMs: number[];
   pendingStopAtClientMs: number | null;
+  countdownSec?: number;
 }
 
 export interface QueuedFinishItem {
@@ -34,6 +37,7 @@ export interface QueuedFinishItem {
   session_id: string;
   client_duration_ms: number;
   splits_ms: number[] | null;
+  qr_token: string;
   queued_at_ms: number;
 }
 
@@ -122,6 +126,9 @@ export function getStoredTimerState(): ActiveTimerState | null {
       typeof data.pendingStopAtClientMs === 'number' && Number.isFinite(data.pendingStopAtClientMs)
         ? data.pendingStopAtClientMs
         : null,
+    ...(typeof data.countdownSec === 'number' && Number.isFinite(data.countdownSec)
+      ? { countdownSec: data.countdownSec }
+      : {}),
   };
 }
 
@@ -131,6 +138,18 @@ export function saveStoredTimerState(state: ActiveTimerState): boolean {
 
 export function clearStoredTimerState(): void {
   removeKey(KEYS.timer);
+}
+
+export function getStoredCountdownSec(): number {
+  const value = readJson<unknown>(KEYS.countdownSec);
+  if (typeof value === 'number' && COUNTDOWN_OPTIONS.includes(value)) {
+    return value;
+  }
+  return DEFAULT_COUNTDOWN_S;
+}
+
+export function saveStoredCountdownSec(sec: number): boolean {
+  return writeJson(KEYS.countdownSec, sec);
 }
 
 export function getStoredFinishQueue(): QueuedFinishItem[] {
@@ -143,6 +162,7 @@ export function getStoredFinishQueue(): QueuedFinishItem[] {
       typeof candidate.secret === 'string' &&
       typeof candidate.session_id === 'string' &&
       typeof candidate.client_duration_ms === 'number' &&
+      typeof candidate.qr_token === 'string' &&
       typeof candidate.queued_at_ms === 'number' &&
       (candidate.splits_ms === null ||
         candidate.splits_ms === undefined ||

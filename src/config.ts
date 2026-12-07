@@ -15,6 +15,15 @@ export const LAP_LENGTH_M = 290;
 /** Opzioni selezionabili per il numero di giri. */
 export const LAPS_OPTIONS: readonly number[] = [1, 3, 5, 8, 10, 12];
 
+/** Opzioni selezionabili per il conto alla rovescia iniziale (in secondi). */
+export const COUNTDOWN_OPTIONS: readonly number[] = [5, 10, 15];
+
+/** Conto alla rovescia iniziale predefinito (in secondi). */
+export const DEFAULT_COUNTDOWN_S = 5;
+
+/** Finestra di validazione QR dopo la pressione di STOP (in ms). */
+export const STOP_QR_WINDOW_MS = 60_000;
+
 /** Passo minimo plausibile per la corsa (secondi per km). */
 export const MIN_PACE_RUN_S_PER_KM = 120;
 

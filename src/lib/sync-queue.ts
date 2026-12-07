@@ -120,6 +120,7 @@ export function enqueueFinish(
     session_id: item.session_id,
     client_duration_ms: item.client_duration_ms,
     splits_ms: item.splits_ms ?? null,
+    qr_token: item.qr_token,
     queued_at_ms: queuedAt,
   };
   const filtered = current.filter((existing) => existing.session_id !== nextItem.session_id);
@@ -171,6 +172,7 @@ export async function flushFinishQueue(now: number = Date.now()): Promise<FlushQ
           session_id: item.session_id,
           client_duration_ms: item.client_duration_ms,
           splits_ms: item.splits_ms,
+          qr_token: item.qr_token,
         });
         synced.push(result);
         const pendingCount = valid.length - i - 1 + remaining.length;

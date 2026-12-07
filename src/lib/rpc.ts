@@ -29,6 +29,8 @@ const PG_ERROR_MESSAGES: Record<string, string> = {
   ERR_UNAUTHORIZED: 'Codice di recupero non valido o profilo non trovato.',
   ERR_NOT_FOUND: 'Elemento richiesto non trovato.',
   ERR_SESSION_EXPIRED: 'La sessione ha superato il limite massimo di tempo ed è stata chiusa.',
+  ERR_INVALID_QR:
+    'Codice QR non valido o non riconosciuto per questo percorso. Inquadra il cartello ufficiale della pista.',
   ERR_INVALID_INPUT: 'Dati non validi. Controlla i parametri e riprova.',
   '23505': 'Questo nickname è già in uso. Scegline un altro.',
   '23514': 'Dati non validi. Controlla i parametri e riprova.',
