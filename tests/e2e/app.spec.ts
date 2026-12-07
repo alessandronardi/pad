@@ -2,6 +2,26 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 const SUPABASE_RPC_GLOB = 'https://mock-pal.supabase.co/rest/v1/rpc/*';
 const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', 'mock-pal.supabase.co']);
+const VALID_QR_TOKEN = 'MNTREALETESTQR234567';
+const VALID_QR_URL = `https://example.org/t/parco-1#qr=${VALID_QR_TOKEN}`;
+
+type MockQrScanConfig =
+  | { kind: 'code'; rawValue: string; delayMs?: number }
+  | { kind: 'error'; errorName: 'NotAllowedError' | 'NotFoundError' | 'NotReadableError' }
+  | { kind: 'hang' };
+
+async function setMockQrScan(page: Page, config: MockQrScanConfig | null) {
+  await page.evaluate((cfg) => {
+    const win = window as unknown as {
+      __PAL_MOCK_QR_SCAN__?: () => MockQrScanConfig;
+    };
+    if (cfg === null) {
+      delete win.__PAL_MOCK_QR_SCAN__;
+    } else {
+      win.__PAL_MOCK_QR_SCAN__ = () => cfg;
+    }
+  }, config);
+}
 
 interface MockProfile {
   id: string;
@@ -126,12 +146,23 @@ async function attachMockRpc(context: BrowserContext, db: MockDatabase) {
 
     if (fn === 'start_session') {
       if (!profile) return json({ message: 'ERR_UNAUTHORIZED' }, 401);
+      const qrToken = normalizeSecret(String(body.qr_token ?? ''));
+      if (qrToken !== VALID_QR_TOKEN) {
+        return json({ message: 'ERR_INVALID_QR' }, 400);
+      }
+      const countdownS =
+        body.countdown_s === undefined || body.countdown_s === null
+          ? 5
+          : Number(body.countdown_s);
+      if (!Number.isInteger(countdownS) || countdownS < 0 || countdownS > 30) {
+        return json({ message: 'ERR_INVALID_INPUT' }, 400);
+      }
       for (const s of db.sessions) {
         if (s.profile_id === profile.id && s.status === 'running') {
           s.status = 'abandoned';
         }
       }
-      const startedAt = new Date().toISOString();
+      const startedAt = new Date(Date.now() + countdownS * 1000).toISOString();
       const session: MockSession = {
         id: `sess-${db.seq++}`,
         profile_id: profile.id,
@@ -150,6 +181,10 @@ async function attachMockRpc(context: BrowserContext, db: MockDatabase) {
 
     if (fn === 'finish_session') {
       if (!profile) return json({ message: 'ERR_UNAUTHORIZED' }, 401);
+      const qrToken = normalizeSecret(String(body.qr_token ?? ''));
+      if (qrToken !== VALID_QR_TOKEN) {
+        return json({ message: 'ERR_INVALID_QR' }, 400);
+      }
       const session = db.sessions.find(
         (s) => s.id === body.session_id && s.profile_id === profile.id,
       );
@@ -390,7 +425,7 @@ async function assertPrivacyAndAccessibility(
 }
 
 test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
-  test('full journey: onboarding, timer + 5s undo, result, leaderboard + report, profile + 20 sessions + sparkline, privacy from every screen, restore & cascade delete', async ({
+  test('full journey: QR hash strip, camera denied, QR start + countdown + cancel, GIRO cap, STOP 60s expiry & QR finish, share/privacy, leaderboard + report, profile + 20 sessions + sparkline, restore & cascade delete', async ({
     browser,
   }) => {
     const db = createSeededDb();
@@ -407,15 +442,28 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
     const page = await context.newPage();
     const disallowed = attachNetworkAndPrivacyMonitor(page);
 
-    // 1. /t/parco-1 -> Onboarding + Privacy link check
-    await page.goto('/t/parco-1');
+    // 1. /t/parco-1#qr=... -> immediate #qr= strip on landing & no QR token stored in localStorage
+    await page.goto(`/t/parco-1#qr=${VALID_QR_TOKEN}`);
     await expect(page.getByRole('heading', { name: 'Benvenuto in pista' })).toBeVisible();
+    expect(await page.evaluate(() => window.location.hash)).toBe('');
+    const storedContainingQr = await page.evaluate((token) => {
+      const hits: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        const val = localStorage.getItem(key) ?? '';
+        if (val.includes(token)) hits.push(key);
+      }
+      return hits;
+    }, VALID_QR_TOKEN);
+    expect(storedContainingQr).toEqual([]);
     await assertPrivacyAndAccessibility(page, context, disallowed);
 
-    // Reach Privacy from Onboarding
+    // Reach Privacy from Onboarding & verify local-only camera copy
     await page.getByRole('button', { name: 'Info e privacy' }).first().click();
     await expect(page.getByRole('heading', { name: 'Info e privacy' })).toBeVisible();
     await expect(page.getByText('giastspam@gmail.com')).toBeVisible();
+    await expect(page.getByText(/Fotocamera solo in locale per il QR/)).toBeVisible();
     await assertPrivacyAndAccessibility(page, context, disallowed);
     await page.getByRole('button', { name: 'Indietro' }).click();
 
@@ -437,7 +485,7 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
     await expect(continueBtn).toBeEnabled();
     await continueBtn.click();
 
-    // 2. Home view: Corsa/Camminata + laps + Privacy + VIA!
+    // 2. Home view: Corsa/Camminata + laps + countdown options + Privacy + Camera permission denied
     await expect(page.getByRole('heading', { name: 'Ciao, MarcoRun' })).toBeVisible();
     await assertPrivacyAndAccessibility(page, context, disallowed);
 
@@ -448,37 +496,111 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
     await page.getByRole('button', { name: 'Camminata' }).click();
     await page.getByRole('button', { name: 'Corsa' }).click();
     await page.getByRole('button', { name: /3 giri · 870 m/ }).click();
-    await page.getByRole('button', { name: 'VIA!' }).click();
 
-    // 3. Timer view: GIRO split + STOP + 5s Annulla stop + STOP confirm + Privacy
-    await expect(page.getByText('Giro 1 di 3')).toBeVisible();
+    // Verify 5 s, 10 s, 15 s countdown selector and persistence
+    await expect(page.getByRole('button', { name: '5 s', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '10 s', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: '15 s', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '10 s', exact: true }).click();
+    expect(await page.evaluate(() => localStorage.getItem('pal_v1_countdown_sec'))).toBe('10');
+    await page.getByRole('button', { name: '5 s', exact: true }).click();
+    expect(await page.evaluate(() => localStorage.getItem('pal_v1_countdown_sec'))).toBe('5');
+
+    // Camera permission denied -> Italian Safari/Chrome guidance + Riprova fotocamera + A11y check
+    await setMockQrScan(page, { kind: 'error', errorName: 'NotAllowedError' });
+    await page.getByRole('button', { name: 'Scansiona QR e VIA!' }).click();
+    await expect(page.getByRole('heading', { name: 'Scansiona QR di partenza' })).toBeVisible();
+    await expect(page.getByText(/Accesso alla fotocamera negato/)).toBeVisible();
+    await expect(page.getByText(/Safari o Chrome/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Riprova fotocamera' })).toBeVisible();
+    await assertPrivacyAndAccessibility(page, context, disallowed);
+    await page.getByRole('button', { name: 'Annulla', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Scansiona QR di partenza' })).toHaveCount(0);
+
+    // 3. Start QR -> Countdown -> Annulla partenza -> Restart -> Countdown -> LIVE
+    await setMockQrScan(page, { kind: 'code', rawValue: VALID_QR_URL, delayMs: 100 });
+    await page.getByRole('button', { name: 'Scansiona QR e VIA!' }).click();
+    await expect(page.getByText('PREPARATI ALLA PARTENZA')).toBeVisible();
+    await assertPrivacyAndAccessibility(page, context, disallowed);
+    await page.getByRole('button', { name: 'Annulla partenza' }).click();
+    await expect(page.getByRole('heading', { name: 'Ciao, MarcoRun' })).toBeVisible();
+
+    // Restart with valid QR and let 5s countdown finish into LIVE timer
+    await page.getByRole('button', { name: 'Scansiona QR e VIA!' }).click();
+    await expect(page.getByText('PREPARATI ALLA PARTENZA')).toBeVisible();
+    await expect(page.getByText('Giro 1 di 3')).toBeVisible({ timeout: 10_000 });
     await assertPrivacyAndAccessibility(page, context, disallowed);
 
     await page.getByRole('button', { name: 'Info e privacy' }).first().click();
     await expect(page.getByRole('heading', { name: 'Info e privacy' })).toBeVisible();
     await page.getByRole('button', { name: 'Indietro' }).click();
 
-    await page.waitForTimeout(350);
+    // 4. Intermediate GIRO cap on 3 laps (max 2 splits; 3rd lap disables GIRO)
+    await page.waitForTimeout(300);
     await page.getByRole('button', { name: /GIRO \(0\)/ }).click();
     await expect(page.getByRole('button', { name: /GIRO \(1\)/ })).toBeVisible();
     await expect(page.getByText(/Ultimo intertempo \(1\)/)).toBeVisible();
+    await expect(page.getByText('Giro 2 di 3')).toBeVisible();
 
-    await page.getByRole('button', { name: 'STOP' }).click();
-    await expect(page.getByText(/Tempo congelato all'arrivo/)).toBeVisible();
-    await page.getByRole('button', { name: /Annulla stop/ }).click();
-    await expect(page.getByRole('button', { name: 'STOP' })).toBeVisible();
+    await page.waitForTimeout(250);
+    await page.getByRole('button', { name: /GIRO \(1\)/ }).click();
+    await expect(page.getByText(/Ultimo intertempo \(2\)/)).toBeVisible();
+    await expect(page.getByText('Giro 3 di 3')).toBeVisible();
+    const finalLapBtn = page.getByRole('button', { name: 'Ultimo giro — usa STOP al traguardo' });
+    await expect(finalLapBtn).toBeVisible();
+    await expect(finalLapBtn).toBeDisabled();
 
-    await page.waitForTimeout(300);
-    await page.getByRole('button', { name: 'STOP' }).click();
-    await page.getByRole('button', { name: 'Conferma e salva ora' }).click();
+    // 5. STOP freeze -> Riprendi corsa -> 60s expiry decay -> Final QR validation
+    await setMockQrScan(page, { kind: 'hang' });
+    await page.getByRole('button', { name: 'STOP', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Scansiona QR di arrivo' })).toBeVisible();
+    await expect(page.getByText('Tempo congelato')).toBeVisible();
+    await expect(page.getByText(/Scade tra/)).toBeVisible();
+    await assertPrivacyAndAccessibility(page, context, disallowed);
+    await page.getByRole('button', { name: 'Riprendi corsa' }).click();
+    await expect(page.getByRole('heading', { name: 'Scansiona QR di arrivo' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'STOP', exact: true })).toBeVisible();
 
-    // 4. Result view + Privacy
+    // Click STOP again while hanging, then simulate 60s elapsed -> stop decays without saving
+    await page.getByRole('button', { name: 'STOP', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Scansiona QR di arrivo' })).toBeVisible();
+    await page.evaluate(() => {
+      const raw = localStorage.getItem('pal_v1_active_timer');
+      if (!raw) throw new Error('Missing pal_v1_active_timer');
+      const state = JSON.parse(raw) as { pendingStopAtClientMs: number | null };
+      state.pendingStopAtClientMs = Date.now() - 61_000;
+      localStorage.setItem('pal_v1_active_timer', JSON.stringify(state));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(page.getByRole('heading', { name: 'Scansiona QR di arrivo' })).toHaveCount(0);
+    await expect(page.getByText(/Finestra QR scaduta \(60 s\)/)).toBeVisible();
+
+    const marcoBeforeFinish = Array.from(db.profiles.values()).find(
+      (p) => p.nickname === 'MarcoRun',
+    )!;
+    expect(
+      db.sessions.filter((s) => s.profile_id === marcoBeforeFinish.id && s.status === 'valid'),
+    ).toHaveLength(0);
+
+    // Final STOP with valid QR -> automatic save -> ResultView
+    await setMockQrScan(page, { kind: 'code', rawValue: VALID_QR_URL, delayMs: 150 });
+    await page.getByRole('button', { name: 'STOP', exact: true }).click();
+
+    // 6. Result view + Share URL check (no #qr=) + Privacy
     await expect(page.getByRole('heading', { name: 'Risultato sessione' })).toBeVisible();
     await expect(page.getByText('Nuovo record personale')).toBeVisible();
     await assertPrivacyAndAccessibility(page, context, disallowed);
 
+    await page.getByRole('button', { name: 'Condividi' }).click();
+    await expect(page.getByRole('button', { name: 'Risultato copiato negli appunti' })).toBeVisible();
+    const sharedText = await page.evaluate(() => navigator.clipboard.readText());
+    expect(sharedText).toContain('/t/parco-1');
+    expect(sharedText).not.toContain('#qr=');
+    expect(sharedText).not.toContain(VALID_QR_TOKEN);
+
     await page.getByRole('button', { name: 'Info e privacy' }).first().click();
     await expect(page.getByRole('heading', { name: 'Info e privacy' })).toBeVisible();
+    await expect(page.getByText(/Fotocamera solo in locale per il QR/)).toBeVisible();
     await page.getByRole('button', { name: 'Indietro' }).click();
 
     await page.getByRole('button', { name: 'Vedi classifica' }).click();
@@ -610,19 +732,27 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
     await page.getByLabel('Ho salvato il codice').check();
     await page.getByRole('button', { name: 'Continua' }).click();
 
-    // Start session online
-    await page.getByRole('button', { name: 'VIA!' }).click();
-    await expect(page.getByText('Giro 1 di 3')).toBeVisible();
+    // Start session online via QR scan + wait for 5s countdown -> LIVE
+    await setMockQrScan(page, { kind: 'code', rawValue: VALID_QR_URL, delayMs: 100 });
+    await page.getByRole('button', { name: 'Scansiona QR e VIA!' }).click();
+    await expect(page.getByText('PREPARATI ALLA PARTENZA')).toBeVisible();
+    await expect(page.getByText('Giro 1 di 3')).toBeVisible({ timeout: 10_000 });
     await page.waitForTimeout(300);
 
-    // Go offline before stopping
+    // Go offline before stopping, then STOP + valid QR scan -> queued with qr_token
     db.offline = true;
     await context.setOffline(true);
-    await page.getByRole('button', { name: 'STOP' }).click();
-    await page.getByRole('button', { name: 'Conferma e salva ora' }).click();
+    await setMockQrScan(page, { kind: 'code', rawValue: VALID_QR_URL, delayMs: 100 });
+    await page.getByRole('button', { name: 'STOP', exact: true }).click();
 
-    // ResultView shows offline queued banner
+    // ResultView shows offline queued banner & localStorage queue stores qr_token
     await expect(page.getByText(/In attesa di rete: salverò il tempo appena torni online/)).toBeVisible();
+    const queuedItems = await page.evaluate(() => {
+      const raw = localStorage.getItem('pal_v1_finish_queue');
+      return raw ? (JSON.parse(raw) as Array<{ qr_token?: string }>) : [];
+    });
+    expect(queuedItems).toHaveLength(1);
+    expect(queuedItems[0]?.qr_token).toBe(VALID_QR_TOKEN);
 
     // Reload app offline -> Service Worker serves cached app shell & pending banner persists
     await page.reload();
