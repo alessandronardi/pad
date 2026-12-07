@@ -1,5 +1,6 @@
 <script lang="ts">
   import { PRIVACY_CONTACT, TRACK_NAME } from '../config';
+  import Icon from '../components/Icon.svelte';
 
   interface Props {
     onBack: () => void;
@@ -12,14 +13,12 @@
 
 <section class="view-main" aria-labelledby="privacy-title">
   <div class="row-between">
-    <h1 id="privacy-title">Info e privacy</h1>
+    <div class="privacy-title-row">
+      <Icon name="shield" size={22} />
+      <h1 id="privacy-title">Info e privacy</h1>
+    </div>
     <button type="button" class="btn btn-outline btn-sm" onclick={onBack}>
-      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12Z"
-          fill="currentColor"
-        />
-      </svg>
+      <Icon name="chevron-left" size={18} />
       <span>Indietro</span>
     </button>
   </div>
@@ -102,6 +101,12 @@
 </section>
 
 <style>
+  .privacy-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
   .privacy-list {
     margin: 0;
     padding-left: 1.2rem;

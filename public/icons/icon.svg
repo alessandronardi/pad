@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Classifica Podisti MONTEREALE">
-  <rect width="512" height="512" rx="112" fill="#0f766e" />
-  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="6" />
+  <rect width="512" height="512" rx="112" fill="#c83e00" />
+  <rect x="28" y="28" width="456" height="456" rx="92" fill="none" stroke="#0a0d12" stroke-opacity="0.18" stroke-width="6" />
   <!-- Stopwatch crown and side button -->
   <rect x="224" y="74" width="64" height="28" rx="10" fill="#ffffff" />
   <rect x="242" y="96" width="28" height="26" fill="#ffffff" />
   <path d="M356 124l26 26" stroke="#ffffff" stroke-width="24" stroke-linecap="round" />
   <!-- Running track ring / stopwatch bezel -->
   <circle cx="256" cy="276" r="148" fill="none" stroke="#ffffff" stroke-width="28" />
-  <circle cx="256" cy="276" r="108" fill="none" stroke="#99f6e4" stroke-width="10" stroke-dasharray="28 18" stroke-linecap="round" />
+  <circle cx="256" cy="276" r="108" fill="none" stroke="#ff9f76" stroke-width="10" stroke-dasharray="28 18" stroke-linecap="round" />
   <!-- Stopwatch hand and center pivot -->
   <line x1="256" y1="276" x2="322" y2="206" stroke="#ffffff" stroke-width="24" stroke-linecap="round" />
   <circle cx="256" cy="276" r="22" fill="#ffffff" />
-  <circle cx="256" cy="276" r="9" fill="#0f766e" />
+  <circle cx="256" cy="276" r="9" fill="#0a0d12" />
 </svg>

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
+
   /**
    * Pulsante STOP con finestra di annullamento da 5 secondi:
    * il primo tocco congela immediatamente l'istante di arrivo e permette
@@ -25,6 +27,10 @@
   }: Props = $props();
 
   let confirmingDiscard = $state(false);
+
+  const countdownPct = $derived(
+    Math.max(0, Math.min(100, (countdownSeconds / 5) * 100)),
+  );
 </script>
 
 <div class="stop-controls">
@@ -38,22 +44,20 @@
         onRequestStop();
       }}
     >
-      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-        <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" />
-      </svg>
+      <Icon name="stop" size={22} />
       <span>STOP</span>
     </button>
   {:else}
-    <div class="banner banner-warn" role="status" aria-live="polite">
-      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm1 11h-2V7h2Zm0 4h-2v-2h2Z"
-          fill="currentColor"
-        />
-      </svg>
-      <span>
-        Tempo congelato all'arrivo. Salvataggio automatico tra <strong>{countdownSeconds} s</strong>.
-      </span>
+    <div class="banner banner-warn stop-banner" role="status" aria-live="polite">
+      <div class="stop-banner-row">
+        <Icon name="alert" size={20} />
+        <span>
+          Tempo congelato all'arrivo. Salvataggio automatico tra <strong>{countdownSeconds} s</strong>.
+        </span>
+      </div>
+      <div class="countdown-bar" aria-hidden="true">
+        <div class="countdown-bar-fill" style="width: {countdownPct}%"></div>
+      </div>
     </div>
 
     <button
@@ -62,12 +66,7 @@
       {disabled}
       onclick={onCancelStop}
     >
-      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8Z"
-          fill="currentColor"
-        />
-      </svg>
+      <Icon name="undo" size={20} />
       <span>Annulla stop ({countdownSeconds}s)</span>
     </button>
 
@@ -77,12 +76,7 @@
       {disabled}
       onclick={onConfirmStop}
     >
-      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4Z"
-          fill="currentColor"
-        />
-      </svg>
+      <Icon name="check" size={22} />
       <span>Conferma e salva ora</span>
     </button>
   {/if}
@@ -134,5 +128,16 @@
   .stop-main {
     min-height: 64px;
     font-size: 1.25rem;
+  }
+
+  .stop-banner {
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .stop-banner-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
   }
 </style>

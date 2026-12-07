@@ -21,9 +21,10 @@
   }: Props = $props();
 
   const W = 320;
-  const H = 104;
+  const H = 112;
   const PAD_X = 14;
   const PAD_Y = 18;
+  const BASE_Y = H - 8;
 
   const stats = $derived.by(() => {
     if (points.length === 0) return null;
@@ -51,13 +52,20 @@
       const y =
         span === 0
           ? H / 2
-          : PAD_Y + ((pt.durationMs - minMs) / span) * (H - PAD_Y * 2);
+          : PAD_Y + ((pt.durationMs - minMs) / span) * (H - PAD_Y * 2 - 4);
       return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), pt };
     });
 
+    const polyline = coords.map((c) => `${c.x},${c.y}`).join(' ');
+    const areaPath =
+      coords.length > 1
+        ? `M ${coords[0].x} ${BASE_Y} L ${coords.map((c) => `${c.x} ${c.y}`).join(' L ')} L ${coords[coords.length - 1].x} ${BASE_Y} Z`
+        : '';
+
     return {
       coords,
-      polyline: coords.map((c) => `${c.x},${c.y}`).join(' '),
+      polyline,
+      areaPath,
       bestIdx,
       best: points[bestIdx],
       first: points[0],
@@ -71,45 +79,84 @@
     <svg
       viewBox="0 0 {W} {H}"
       width="100%"
-      height="104"
+      height={H}
       role="img"
       aria-label={title}
     >
       <title>{title}: migliore {formatValue(stats.best.durationMs)}, ultimo {formatValue(stats.last.durationMs)}</title>
+      <defs>
+        <linearGradient id="sparkline-area-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--accent-vivid)" stop-opacity="0.24" />
+          <stop offset="100%" stop-color="var(--accent-vivid)" stop-opacity="0.0" />
+        </linearGradient>
+      </defs>
+
       <line
         x1={PAD_X}
         y1={stats.coords[stats.bestIdx].y}
         x2={W - PAD_X}
         y2={stats.coords[stats.bestIdx].y}
-        stroke="currentColor"
-        stroke-opacity="0.22"
+        stroke="var(--go)"
+        stroke-opacity="0.45"
+        stroke-width="1.5"
         stroke-dasharray="4 4"
       />
+
       {#if stats.coords.length > 1}
+        <path d={stats.areaPath} fill="url(#sparkline-area-grad)" />
         <polyline
           fill="none"
-          stroke="var(--accent)"
+          stroke="var(--accent-vivid)"
           stroke-width="3"
           stroke-linecap="round"
           stroke-linejoin="round"
           points={stats.polyline}
         />
       {/if}
+
       {#each stats.coords as c, idx}
-        <circle
-          cx={c.x}
-          cy={c.y}
-          r={idx === stats.bestIdx ? 5.5 : 3.5}
-          fill={idx === stats.bestIdx ? 'var(--go)' : 'var(--accent)'}
-          stroke="var(--bg)"
-          stroke-width="1.5"
-        />
+        {#if idx === stats.bestIdx}
+          <circle
+            cx={c.x}
+            cy={c.y}
+            r="8.5"
+            fill="var(--go)"
+            fill-opacity="0.22"
+          />
+          <circle
+            cx={c.x}
+            cy={c.y}
+            r="5"
+            fill="var(--go)"
+            stroke="var(--bg-card)"
+            stroke-width="2"
+          />
+        {:else}
+          <circle
+            cx={c.x}
+            cy={c.y}
+            r="3.5"
+            fill="var(--accent-vivid)"
+            stroke="var(--bg-card)"
+            stroke-width="1.5"
+          />
+        {/if}
       {/each}
     </svg>
+
     <div class="sparkline-legend tabular">
-      <span>Prima: <strong>{formatValue(stats.first.durationMs)}</strong></span>
-      <span>Migliore: <strong>{formatValue(stats.best.durationMs)}</strong></span>
-      <span>Ultima: <strong>{formatValue(stats.last.durationMs)}</strong></span>
+      <div class="sparkline-metric">
+        <span class="sparkline-label">Prima:</span>
+        <strong class="sparkline-val">{formatValue(stats.first.durationMs)}</strong>
+      </div>
+      <div class="sparkline-metric sparkline-metric-best">
+        <span class="sparkline-label">Migliore:</span>
+        <strong class="sparkline-val">{formatValue(stats.best.durationMs)}</strong>
+      </div>
+      <div class="sparkline-metric">
+        <span class="sparkline-label">Ultima:</span>
+        <strong class="sparkline-val">{formatValue(stats.last.durationMs)}</strong>
+      </div>
     </div>
   </div>
 {:else}
@@ -120,15 +167,41 @@
   .sparkline-wrap {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.5rem;
   }
 
   .sparkline-legend {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .sparkline-metric {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.5rem;
-    font-size: 0.85rem;
+    flex-direction: column;
+    gap: 0.1rem;
+    padding: 0.45rem 0.55rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border);
+  }
+
+  .sparkline-metric-best {
+    background-color: var(--go-soft);
+    border-color: var(--go);
+  }
+
+  .sparkline-label {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
     color: var(--text-muted);
+  }
+
+  .sparkline-val {
+    font-size: 0.95rem;
+    font-weight: 900;
+    color: var(--text);
   }
 </style>

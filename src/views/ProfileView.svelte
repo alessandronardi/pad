@@ -1,5 +1,6 @@
 <script lang="ts">
   import { LAPS_OPTIONS } from '../config';
+  import Icon from '../components/Icon.svelte';
   import SparklineSvg, { type SparklinePoint } from '../components/SparklineSvg.svelte';
   import { formatSecret, isValidSecret, normalizeSecret } from '../lib/crypto';
   import {
@@ -186,18 +187,39 @@
 </script>
 
 <section class="view-main" aria-labelledby="profile-title">
-  <div class="row-between">
-    <div>
-      <h1 id="profile-title">{profile.nickname}</h1>
-      {#if stats}
-        <p class="field-hint">
-          Iscritto dal {dateFmt.format(new Date(stats.created_at))}
-        </p>
-      {/if}
+  <div class="card athlete-card">
+    <div class="row-between">
+      <div class="athlete-head">
+        <div class="brand-mark" aria-hidden="true">
+          <Icon name="user" size={22} />
+        </div>
+        <div>
+          <h1 id="profile-title">{profile.nickname}</h1>
+          {#if stats}
+            <p class="field-hint">
+              Iscritto dal {dateFmt.format(new Date(stats.created_at))}
+            </p>
+          {/if}
+        </div>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" onclick={onBackHome}>
+        <Icon name="chevron-left" size={18} />
+        <span>Indietro</span>
+      </button>
     </div>
-    <button type="button" class="btn btn-outline btn-sm" onclick={onBackHome}>
-      Indietro
-    </button>
+
+    {#if stats}
+      <div class="stat-grid">
+        <div class="stat-box">
+          <span class="stat-label">Record personali</span>
+          <span class="stat-value tabular">{stats.personal_records.length}</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Sessioni recenti</span>
+          <span class="stat-value tabular">{stats.recent_sessions.length}</span>
+        </div>
+      </div>
+    {/if}
   </div>
 
   {#if errorMsg}
@@ -255,7 +277,8 @@
           aria-pressed={chartMode === 'run'}
           onclick={() => (chartMode = 'run')}
         >
-          Corsa
+          <Icon name="run" size={18} />
+          <span>Corsa</span>
         </button>
         <button
           type="button"
@@ -263,21 +286,26 @@
           aria-pressed={chartMode === 'walk'}
           onclick={() => (chartMode = 'walk')}
         >
-          Camminata
+          <Icon name="walk" size={18} />
+          <span>Camminata</span>
         </button>
       </div>
 
       <div class="field">
-        <label class="field-label" for="profile-chart-laps">Distanza grafico</label>
-        <select id="profile-chart-laps" class="select" bind:value={chartLaps}>
+        <span class="field-label">Distanza grafico</span>
+        <div class="pill-strip" role="group" aria-label="Distanza grafico">
           {#each LAPS_OPTIONS as option}
-            <option value={option}>
-              {option} {option === 1 ? 'giro' : 'giri'} · {formatDistance(
-                equivalentDistanceM(option, trackInfo.lap_length_m),
-              )}
-            </option>
+            {@const optDist = equivalentDistanceM(option, trackInfo.lap_length_m)}
+            <button
+              type="button"
+              class="pill-btn tabular"
+              aria-pressed={chartLaps === option}
+              onclick={() => (chartLaps = option)}
+            >
+              {option} {option === 1 ? 'giro' : 'giri'} · {formatDistance(optDist)}
+            </button>
           {/each}
-        </select>
+        </div>
       </div>
 
       <SparklineSvg
@@ -369,13 +397,17 @@
         copiedCode = false;
       }}
     >
-      {showRecoveryCode ? 'Nascondi codice di recupero' : 'Mostra il mio codice di recupero'}
+      <Icon name="key" size={18} />
+      <span>
+        {showRecoveryCode ? 'Nascondi codice di recupero' : 'Mostra il mio codice di recupero'}
+      </span>
     </button>
 
     {#if showRecoveryCode}
       <div class="mono-code">{formatSecret(profile.secret)}</div>
       <button type="button" class="btn btn-outline btn-sm" onclick={copySecret}>
-        {copiedCode ? 'Copiato!' : 'Copia codice'}
+        <Icon name={copiedCode ? 'check' : 'copy'} size={18} />
+        <span>{copiedCode ? 'Copiato!' : 'Copia codice'}</span>
       </button>
     {/if}
 
@@ -388,7 +420,8 @@
         restoreError = null;
       }}
     >
-      Ripristina profilo
+      <Icon name="undo" size={18} />
+      <span>Ripristina profilo</span>
     </button>
 
     {#if showRestore}
@@ -423,7 +456,8 @@
           deleteError = null;
         }}
       >
-        Elimina profilo e dati
+        <Icon name="trash" size={18} />
+        <span>Elimina profilo e dati</span>
       </button>
     {:else if deleteStep === 1}
       <div class="banner banner-danger" role="alert">
@@ -485,6 +519,17 @@
 </section>
 
 <style>
+  .athlete-card {
+    border-top: 4px solid var(--accent-vivid, var(--accent));
+  }
+
+  .athlete-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
   .session-item {
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);

@@ -415,7 +415,7 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
     // Reach Privacy from Onboarding
     await page.getByRole('button', { name: 'Info e privacy' }).first().click();
     await expect(page.getByRole('heading', { name: 'Info e privacy' })).toBeVisible();
-    await expect(page.getByText('TODO: contatto da inserire')).toBeVisible();
+    await expect(page.getByText('giastspam@gmail.com')).toBeVisible();
     await assertPrivacyAndAccessibility(page, context, disallowed);
     await page.getByRole('button', { name: 'Indietro' }).click();
 

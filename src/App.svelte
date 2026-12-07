@@ -25,6 +25,7 @@
   } from './lib/sync-queue';
   import { getTimerState, type ActiveTimerState } from './lib/timer';
   import type { SessionMode, TrackInfo } from './types/rpc';
+  import Icon from './components/Icon.svelte';
   import HomeView from './views/HomeView.svelte';
   import LeaderboardView from './views/LeaderboardView.svelte';
   import OnboardingView from './views/OnboardingView.svelte';
@@ -139,8 +140,16 @@
 <div class="app-shell">
   <header class="top-bar">
     <div class="brand-block">
-      <span class="brand-kicker">Classifica Podisti</span>
-      <p class="brand-title">{trackInfo.name}</p>
+      <div class="brand-mark" aria-hidden="true">
+        <Icon name="track" size={20} />
+      </div>
+      <div class="brand-copy">
+        <span class="brand-kicker">Classifica Podisti</span>
+        <div class="brand-title-row">
+          <p class="brand-title">{trackInfo.name}</p>
+          <span class="track-pill tabular">{trackInfo.lap_length_m} m</span>
+        </div>
+      </div>
     </div>
 
     {#if effectiveView !== 'privacy'}
@@ -149,7 +158,8 @@
         class="btn btn-ghost btn-sm"
         onclick={() => openView('privacy')}
       >
-        Info e privacy
+        <Icon name="shield" size={18} />
+        <span>Info e privacy</span>
       </button>
     {/if}
   </header>
@@ -232,15 +242,23 @@
   </main>
 
   <footer class="app-footer">
-    <span>Percorso {trackInfo.name} · {trackInfo.lap_length_m} m/giro</span>
-    {#if effectiveView !== 'privacy'}
-      <button
-        type="button"
-        class="btn btn-ghost btn-sm"
-        onclick={() => openView('privacy')}
-      >
-        Info e privacy
-      </button>
-    {/if}
+    <span class="tabular">
+      Percorso {trackInfo.name} · Anello {trackInfo.lap_length_m} m · Zero tracciamento
+    </span>
   </footer>
 </div>
+
+<style>
+  .brand-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .brand-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+</style>

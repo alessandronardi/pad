@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { LAPS_OPTIONS } from '../config';
+  import Icon from '../components/Icon.svelte';
   import {
     computePaceSecPerKm,
     equivalentDistanceM,
@@ -113,7 +114,8 @@
   <div class="row-between">
     <h1 id="lb-title">Classifica</h1>
     <button type="button" class="btn btn-outline btn-sm" onclick={onBackHome}>
-      Indietro
+      <Icon name="chevron-left" size={18} />
+      <span>Indietro</span>
     </button>
   </div>
 
@@ -125,7 +127,8 @@
         aria-pressed={mode === 'run'}
         onclick={() => (mode = 'run')}
       >
-        Corsa
+        <Icon name="run" size={18} />
+        <span>Corsa</span>
       </button>
       <button
         type="button"
@@ -133,21 +136,26 @@
         aria-pressed={mode === 'walk'}
         onclick={() => (mode = 'walk')}
       >
-        Camminata
+        <Icon name="walk" size={18} />
+        <span>Camminata</span>
       </button>
     </div>
 
     <div class="field">
-      <label class="field-label" for="lb-laps-select">Distanza</label>
-      <select id="lb-laps-select" class="select" bind:value={laps}>
+      <span class="field-label">Distanza</span>
+      <div class="pill-strip" role="group" aria-label="Distanza">
         {#each LAPS_OPTIONS as option}
-          <option value={option}>
-            {option} {option === 1 ? 'giro' : 'giri'} · {formatDistance(
-              equivalentDistanceM(option, trackInfo.lap_length_m),
-            )}
-          </option>
+          {@const optDist = equivalentDistanceM(option, trackInfo.lap_length_m)}
+          <button
+            type="button"
+            class="pill-btn tabular"
+            aria-pressed={laps === option}
+            onclick={() => (laps = option)}
+          >
+            {option} {option === 1 ? 'giro' : 'giri'} · {formatDistance(optDist)}
+          </button>
         {/each}
-      </select>
+      </div>
     </div>
 
     <div class="segmented" role="group" aria-label="Periodo classifica">
@@ -172,12 +180,14 @@
 
   {#if reportError}
     <div class="banner banner-danger" role="alert">
+      <Icon name="alert" size={20} />
       <span>{reportError}</span>
     </div>
   {/if}
 
   {#if errorMsg}
     <div class="banner banner-warn" role="alert">
+      <Icon name="alert" size={20} />
       <div class="row-between" style="flex:1; flex-wrap:wrap;">
         <span>{errorMsg}</span>
         <button type="button" class="btn btn-outline btn-sm" onclick={() => void loadLeaderboard()}>
@@ -197,9 +207,22 @@
     <ol class="list-clean" aria-label="Primi 50 in classifica">
       {#each data.entries as row (row.session_id)}
         {@const pace = computePaceSecPerKm(row.duration_ms, distanceM)}
-        <li class="lb-row {row.is_me ? 'lb-row-me' : ''}">
+        {@const podiumClass =
+          row.rank === 1
+            ? 'podium-1'
+            : row.rank === 2
+              ? 'podium-2'
+              : row.rank === 3
+                ? 'podium-3'
+                : ''}
+        <li class="lb-row {podiumClass} {row.is_me ? 'lb-row-me' : ''}">
           <div class="lb-left">
-            <span class="lb-rank tabular">#{row.rank}</span>
+            <span class="lb-rank tabular">
+              {#if row.rank <= 3}
+                <Icon name="medal" size={16} />
+              {/if}
+              <span>#{row.rank}</span>
+            </span>
             <div class="lb-info">
               <div class="row-wrap">
                 <strong>{row.nickname}</strong>
@@ -238,11 +261,11 @@
               {:else}
                 <button
                   type="button"
-                  class="btn btn-ghost btn-sm"
+                  class="btn btn-ghost btn-icon"
                   aria-label="Segnala tempo di {row.nickname}"
                   onclick={() => (confirmingReportId = row.session_id)}
                 >
-                  Segnala
+                  <Icon name="flag" size={18} />
                 </button>
               {/if}
             {/if}
@@ -273,7 +296,8 @@
 
   <div class="thumb-zone">
     <button type="button" class="btn btn-primary btn-block" onclick={onBackHome}>
-      Torna al cronometro
+      <Icon name="play" size={18} />
+      <span>Torna al cronometro</span>
     </button>
   </div>
 </section>
@@ -287,9 +311,12 @@
   }
 
   .lb-rank {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
     font-weight: 900;
-    font-size: 1.05rem;
-    min-width: 2.3rem;
+    font-size: 1rem;
+    min-width: 2.6rem;
   }
 
   .lb-info {
@@ -300,9 +327,8 @@
 
   .lb-right {
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.25rem;
+    align-items: center;
+    gap: 0.35rem;
     flex-shrink: 0;
   }
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import Icon from '../components/Icon.svelte';
   import StopConfirmButton from '../components/StopConfirmButton.svelte';
   import { equivalentDistanceM, formatDistance, formatDuration } from '../lib/pace';
   import { discardSession, finishSession, RpcError } from '../lib/rpc';
@@ -200,12 +201,16 @@
   <div class="row-between">
     <h1 id="timer-title" class="sr-only">Cronometro sessione</h1>
     <span class="badge badge-accent">
-      {timerState.mode === 'run' ? 'Corsa' : 'Camminata'} · {timerState.lapsTarget}{' '}
-      {timerState.lapsTarget === 1 ? 'giro' : 'giri'} · {formatDistance(targetDistanceM)}
+      <Icon name={timerState.mode === 'run' ? 'run' : 'walk'} size={15} />
+      <span>
+        {timerState.mode === 'run' ? 'Corsa' : 'Camminata'} · {timerState.lapsTarget}{' '}
+        {timerState.lapsTarget === 1 ? 'giro' : 'giri'} · {formatDistance(targetDistanceM)}
+      </span>
     </span>
     {#if wakeSupported}
       <span class="badge {wakeActive ? 'badge-ok' : ''}">
-        {wakeActive ? 'Schermo attivo' : 'Schermo standard'}
+        <Icon name="bolt" size={15} />
+        <span>{wakeActive ? 'Schermo attivo' : 'Schermo standard'}</span>
       </span>
     {/if}
   </div>
@@ -217,22 +222,43 @@
   {/if}
 
   <div class="card timer-card">
-    <p class="timer-sub tabular">
-      Giro {currentLap} di {timerState.lapsTarget}
-    </p>
-    <div class="timer-display" aria-live="off">
+    <div class="row-between">
+      <span class="live-badge">
+        <span class="live-dot" aria-hidden="true"></span>
+        <span>LIVE</span>
+      </span>
+      <p class="timer-sub tabular" style="margin:0;">
+        Giro {currentLap} di {timerState.lapsTarget}
+      </p>
+    </div>
+
+    <div class="lap-stepper" aria-hidden="true">
+      {#each Array.from({ length: timerState.lapsTarget }, (_, idx) => idx) as idx}
+        <span
+          class="lap-seg {idx < timerState.splitsMs.length
+            ? 'is-done'
+            : idx === currentLap - 1
+              ? 'is-current'
+              : ''}"
+        ></span>
+      {/each}
+    </div>
+
+    <div class="timer-display tabular" aria-live="off">
       {formatDuration(elapsedMs)}
     </div>
+
     {#if timerState.splitsMs.length > 0}
-      <p class="field-hint tabular" style="text-align:center;">
+      <div class="split-pill tabular">
         Ultimo intertempo ({timerState.splitsMs.length}):{' '}
         <strong>{formatDuration(timerState.splitsMs[timerState.splitsMs.length - 1], true)}</strong>
-      </p>
+      </div>
     {/if}
   </div>
 
   {#if errorMsg}
     <div class="banner banner-danger" role="alert">
+      <Icon name="alert" size={20} />
       <span>{errorMsg}</span>
     </div>
   {/if}
@@ -244,9 +270,7 @@
       disabled={saving || timerState.pendingStopAtClientMs !== null}
       onclick={handleRecordSplit}
     >
-      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M5 3v18h2v-7h12l-3-4.5L19 5H7V3Z" fill="currentColor" />
-      </svg>
+      <Icon name="lap" size={20} />
       <span>GIRO ({timerState.splitsMs.length})</span>
     </button>
 
@@ -264,7 +288,17 @@
 
 <style>
   .timer-card {
-    padding: 1.5rem 1rem;
-    gap: 0.65rem;
+    padding: 1.35rem 1.1rem;
+    gap: 0.85rem;
+    border-top: 4px solid var(--accent-vivid, var(--accent));
+  }
+
+  .split-pill {
+    text-align: center;
+    font-size: 0.92rem;
+    color: var(--text-muted);
+    background: var(--bg-elevated);
+    border-radius: var(--radius-sm);
+    padding: 0.5rem 0.75rem;
   }
 </style>

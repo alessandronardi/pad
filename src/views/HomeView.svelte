@@ -1,5 +1,6 @@
 <script lang="ts">
   import { LAPS_OPTIONS } from '../config';
+  import Icon from '../components/Icon.svelte';
   import { equivalentDistanceM, formatDistance } from '../lib/pace';
   import { RpcError, startSession } from '../lib/rpc';
   import type { StoredProfile } from '../lib/storage';
@@ -39,6 +40,10 @@
   let starting = $state(false);
   let errorMsg = $state<string | null>(null);
 
+  const selectedDistanceM = $derived(
+    equivalentDistanceM(selectedLaps, trackInfo.lap_length_m),
+  );
+
   async function handleStart() {
     if (starting) return;
     starting = true;
@@ -65,23 +70,20 @@
 </script>
 
 <section class="view-main" aria-labelledby="home-title">
-  <div class="row-between">
+  <div class="home-hero">
     <div>
+      <span class="brand-kicker">Pronto in pista</span>
       <h1 id="home-title">Ciao, {profile.nickname}</h1>
-      <p class="field-hint">
-        Anello da {formatDistance(trackInfo.lap_length_m)} · scegli e parti
+      <p class="field-hint tabular">
+        {selectedMode === 'run' ? 'Corsa' : 'Camminata'} · {selectedLaps}{' '}
+        {selectedLaps === 1 ? 'giro' : 'giri'} · {formatDistance(selectedDistanceM)}
       </p>
     </div>
   </div>
 
   {#if isWaking}
     <div class="banner banner-warn" role="status">
-      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm1 11h-2V7h2Zm0 4h-2v-2h2Z"
-          fill="currentColor"
-        />
-      </svg>
+      <Icon name="alert" size={20} />
       <div class="row-between" style="flex:1; gap:0.5rem; flex-wrap:wrap;">
         <span>Sto riattivando il servizio, riprova tra un minuto.</span>
         {#if onRetryTrack}
@@ -95,6 +97,7 @@
 
   {#if pendingSyncCount > 0}
     <div class="banner banner-warn" role="status">
+      <Icon name="alert" size={20} />
       <span>
         {pendingSyncCount === 1
           ? '1 sessione in attesa di rete: verrà salvata appena possibile.'
@@ -112,12 +115,7 @@
         aria-pressed={selectedMode === 'run'}
         onclick={() => onSelectMode('run')}
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M13.5 5.5a2 2 0 1 0-2-2 2 2 0 0 0 2 2ZM9.8 8.9 7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0 0 19 13v-2a4.9 4.9 0 0 1-4.3-2.4l-1-1.6a2 2 0 0 0-1.7-1c-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7Z"
-            fill="currentColor"
-          />
-        </svg>
+        <Icon name="run" size={20} />
         <span>Corsa</span>
       </button>
 
@@ -127,12 +125,7 @@
         aria-pressed={selectedMode === 'walk'}
         onclick={() => onSelectMode('walk')}
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M13.5 5.5a2 2 0 1 0-2-2 2 2 0 0 0 2 2ZM10 9l-2 14h2l1.2-6.5L13 18v5h2v-6.5l-1.9-2 .7-3.5a5.8 5.8 0 0 0 4.2 2v-2a3.8 3.8 0 0 1-3.3-1.9l-.9-1.4A1.8 1.8 0 0 0 12.3 7c-.3 0-.6.1-.8.2L7 9.2V14h2v-3.5Z"
-            fill="currentColor"
-          />
-        </svg>
+        <Icon name="walk" size={20} />
         <span>Camminata</span>
       </button>
     </div>
@@ -143,11 +136,13 @@
         {@const distM = equivalentDistanceM(laps, trackInfo.lap_length_m)}
         <button
           type="button"
-          class="chip"
+          class="chip bib-chip"
           aria-pressed={selectedLaps === laps}
           onclick={() => onSelectLaps(laps)}
         >
-          <span class="chip-title">{laps} {laps === 1 ? 'giro' : 'giri'} · {formatDistance(distM)}</span>
+          <span class="chip-title tabular">
+            {laps} {laps === 1 ? 'giro' : 'giri'} · {formatDistance(distM)}
+          </span>
         </button>
       {/each}
     </div>
@@ -155,6 +150,7 @@
 
   {#if errorMsg}
     <div class="banner banner-danger" role="alert">
+      <Icon name="alert" size={20} />
       <span>{errorMsg}</span>
     </div>
   {/if}
@@ -166,29 +162,28 @@
       disabled={starting}
       onclick={handleStart}
     >
-      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M8 5v14l11-7Z" fill="currentColor" />
-      </svg>
+      <Icon name="play" size={24} />
       <span>{starting ? 'Avvio...' : 'VIA!'}</span>
     </button>
 
     <div class="nav-row">
       <button type="button" class="btn btn-outline" onclick={onOpenLeaderboard}>
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M7 10h3v11H7Zm4-7h3v18h-3Zm4 11h3v7h-3Z" fill="currentColor" />
-        </svg>
+        <Icon name="podium" size={20} />
         <span>Classifica</span>
       </button>
 
       <button type="button" class="btn btn-outline" onclick={onOpenProfile}>
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-3.3 0-8 1.7-8 5v2h16v-2c0-3.3-4.7-5-8-5Z"
-            fill="currentColor"
-          />
-        </svg>
+        <Icon name="user" size={20} />
         <span>Profilo</span>
       </button>
     </div>
   </div>
 </section>
+
+<style>
+  .home-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+</style>

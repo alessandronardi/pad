@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pal-shell-v1';
+const CACHE_NAME = 'pal-shell-v2';
 
 const APP_SHELL_URLS = [
   '/',

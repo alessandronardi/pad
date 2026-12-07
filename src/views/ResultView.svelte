@@ -1,5 +1,6 @@
 <script lang="ts">
   import { TRACK_NAME } from '../config';
+  import Icon from '../components/Icon.svelte';
   import {
     computePaceSecPerKm,
     equivalentDistanceM,
@@ -73,42 +74,43 @@
 </script>
 
 <section class="view-main" aria-labelledby="result-title">
-  <div class="card">
+  <div class="card finisher-card">
     <div class="row-between">
       <h1 id="result-title">Risultato sessione</h1>
-      <span class="badge">
-        {outcome.mode === 'run' ? 'Corsa' : 'Camminata'} · {outcome.lapsTarget}{' '}
-        {outcome.lapsTarget === 1 ? 'giro' : 'giri'}
+      <span class="badge badge-accent">
+        <Icon name={outcome.mode === 'run' ? 'run' : 'walk'} size={15} />
+        <span>
+          {outcome.mode === 'run' ? 'Corsa' : 'Camminata'} · {outcome.lapsTarget}{' '}
+          {outcome.lapsTarget === 1 ? 'giro' : 'giri'}
+        </span>
       </span>
     </div>
 
-    <div class="timer-display" aria-label="Tempo ufficiale">
+    <div class="timer-display tabular" aria-label="Tempo ufficiale">
       {formatDuration(durationMs, true)}
     </div>
-    <p class="timer-sub tabular">
-      {formatDistance(distanceM)} · {formatPace(paceSecPerKm)}
-    </p>
+
+    <div class="stat-grid">
+      <div class="stat-box">
+        <span class="stat-label">Distanza</span>
+        <span class="stat-value tabular">{formatDistance(distanceM)}</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Passo medio</span>
+        <span class="stat-value tabular">{formatPace(paceSecPerKm)}</span>
+      </div>
+    </div>
 
     {#if outcome.kind === 'synced' && outcome.result.is_personal_record}
-      <div class="banner banner-ok" role="status">
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="m12 2 2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.1-1.01Z"
-            fill="currentColor"
-          />
-        </svg>
+      <div class="banner banner-ok pb-banner" role="status">
+        <Icon name="trophy" size={20} />
         <strong>Nuovo record personale</strong>
       </div>
     {/if}
 
     {#if outcome.kind === 'queued'}
       <div class="banner banner-warn" role="status">
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm1 11h-2V7h2Zm0 4h-2v-2h2Z"
-            fill="currentColor"
-          />
-        </svg>
+        <Icon name="alert" size={20} />
         <div class="field" style="flex:1;">
           <span>In attesa di rete: salverò il tempo appena torni online.</span>
           <button
@@ -123,6 +125,7 @@
       </div>
     {:else if outcome.result.status === 'unverified'}
       <div class="banner banner-warn" role="status">
+        <Icon name="alert" size={20} />
         <span>
           <strong>Sessione non verificata:</strong> il salvataggio è arrivato con oltre 20
           secondi di ritardo rispetto al server, quindi resta nel tuo profilo ma è escluso dalla
@@ -131,6 +134,7 @@
       </div>
     {:else if outcome.result.status === 'flagged'}
       <div class="banner banner-danger" role="status">
+        <Icon name="alert" size={20} />
         <span>
           <strong>Tempo segnalato automaticamente:</strong> il passo medio è risultato fuori dai
           limiti plausibili per questa modalità e non compare in classifica pubblica.
@@ -142,13 +146,13 @@
       <div class="stat-grid">
         <div class="stat-box">
           <span class="stat-label">Classifica mese</span>
-          <span class="stat-value">
+          <span class="stat-value tabular">
             {outcome.result.rank_month !== null ? `#${outcome.result.rank_month}` : '—'}
           </span>
         </div>
         <div class="stat-box">
           <span class="stat-label">Classifica sempre</span>
-          <span class="stat-value">
+          <span class="stat-value tabular">
             {outcome.result.rank_all !== null ? `#${outcome.result.rank_all}` : '—'}
           </span>
         </div>
@@ -158,12 +162,7 @@
 
   <div class="thumb-zone">
     <button type="button" class="btn btn-outline btn-block" onclick={handleShare}>
-      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M18 16a3 3 0 0 0-2.4 1.2l-6.8-3.4a3.1 3.1 0 0 0 0-1.6l6.8-3.4A3 3 0 1 0 15 7a3 3 0 0 0 .1.7L8.3 11.1a3 3 0 1 0 0 1.8l6.8 3.4a3 3 0 1 0 2.9-.3Z"
-          fill="currentColor"
-        />
-      </svg>
+      <Icon name={shareState === 'copied' ? 'check' : 'share'} size={20} />
       <span>
         {shareState === 'copied'
           ? 'Risultato copiato negli appunti'
@@ -175,11 +174,24 @@
 
     <div class="nav-row">
       <button type="button" class="btn btn-primary" onclick={onLeaderboard}>
-        Vedi classifica
+        <Icon name="podium" size={20} />
+        <span>Vedi classifica</span>
       </button>
-      <button type="button" class="btn btn-go" style="min-height:52px; font-size:1.05rem;" onclick={onHome}>
-        Nuova corsa
+      <button type="button" class="btn btn-go btn-new-run" onclick={onHome}>
+        <Icon name="play" size={20} />
+        <span>Nuova corsa</span>
       </button>
     </div>
   </div>
 </section>
+
+<style>
+  .finisher-card {
+    border-top: 4px solid var(--accent-vivid, var(--accent));
+  }
+
+  .btn-new-run {
+    min-height: 52px;
+    font-size: 1.02rem;
+  }
+</style>

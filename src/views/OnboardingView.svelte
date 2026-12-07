@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../components/Icon.svelte';
   import { formatSecret, generateSecret, isValidSecret, normalizeSecret } from '../lib/crypto';
   import { validateNicknameClient } from '../lib/pace';
   import { createProfile, getMyStats, RpcError } from '../lib/rpc';
@@ -106,16 +107,7 @@
         class="btn btn-outline btn-block"
         onclick={copyRecoveryCode}
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-          {#if copied}
-            <path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4Z" fill="currentColor" />
-          {:else}
-            <path
-              d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12Zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm0 16H8V7h11Z"
-              fill="currentColor"
-            />
-          {/if}
-        </svg>
+        <Icon name={copied ? 'check' : 'copy'} size={20} />
         <span>{copied ? 'Copiato negli appunti' : 'Copia'}</span>
       </button>
     </div>
@@ -139,9 +131,33 @@
     </div>
   {:else if screenMode === 'create'}
     <form class="view-main" onsubmit={handleCreateSubmit} novalidate>
-      <div class="card">
-        <h1 id="onboarding-title">Benvenuto in pista</h1>
-        <p>Crea un profilo rapido per cronometrare i tuoi giri e comparire in classifica.</p>
+      <div class="card onboarding-hero">
+        <div class="onboarding-head">
+          <div class="brand-mark" aria-hidden="true">
+            <Icon name="track" size={22} />
+          </div>
+          <div>
+            <h1 id="onboarding-title">Benvenuto in pista</h1>
+            <p class="field-hint">
+              Cronometra i tuoi giri e confronta i tempi sul percorso del parco.
+            </p>
+          </div>
+        </div>
+
+        <ul class="feature-list">
+          <li>
+            <Icon name="shield" size={18} />
+            <span>Nessuna email, nessun cookie, nessun dato personale.</span>
+          </li>
+          <li>
+            <Icon name="lap" size={18} />
+            <span>Cronometro con intertempi e funzionamento offline.</span>
+          </li>
+          <li>
+            <Icon name="podium" size={18} />
+            <span>Classifica locale per corsa e camminata.</span>
+          </li>
+        </ul>
 
         <div class="field">
           <label class="field-label" for="nickname-input">Scegli un nickname</label>
@@ -156,11 +172,12 @@
             autocapitalize="words"
             disabled={loading}
           />
-          <p class="field-hint">Nessuna email, nessun dato personale.</p>
+          <p class="field-hint">Visibile nella classifica pubblica del percorso.</p>
         </div>
 
         {#if errorMsg}
           <div class="banner banner-danger" role="alert">
+            <Icon name="alert" size={20} />
             <span>{errorMsg}</span>
           </div>
         {/if}
@@ -206,6 +223,7 @@
 
         {#if errorMsg}
           <div class="banner banner-danger" role="alert">
+            <Icon name="alert" size={20} />
             <span>{errorMsg}</span>
           </div>
         {/if}
@@ -213,7 +231,8 @@
 
       <div class="thumb-zone">
         <button type="submit" class="btn btn-primary btn-block" disabled={loading}>
-          {loading ? 'Verifica in corso...' : 'Ripristina profilo'}
+          <Icon name="key" size={18} />
+          <span>{loading ? 'Verifica in corso...' : 'Ripristina profilo'}</span>
         </button>
 
         <button
@@ -231,3 +250,32 @@
     </form>
   {/if}
 </section>
+
+<style>
+  .onboarding-hero {
+    border-top: 4px solid var(--accent-vivid, var(--accent));
+  }
+
+  .onboarding-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .feature-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    font-size: 0.92rem;
+    color: var(--text-muted);
+  }
+
+  .feature-list li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+</style>
