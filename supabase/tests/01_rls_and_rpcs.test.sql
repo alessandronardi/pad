@@ -8,8 +8,9 @@ create extension if not exists pgtap with schema extensions;
 
 -- 16 (anon CRUD blocked on 4 tables) + 6 (track/create/dups/url/profanity)
 -- + 1 (auto-abandon) + 1 (flagged) + 1 (unverified) + 1 (clamp)
--- + 1 (month/rank>50) + 2 (public_counters) + 1 (report_session) + 4 (delete_profile cascade) = 34
-select plan(34);
+-- + 5 (QR invalid/missing start & finish, countdown future start & premature finish, 45s scan delay valid)
+-- + 1 (month/rank>50) + 2 (public_counters) + 1 (report_session) + 4 (delete_profile cascade) = 39
+select plan(39);
 
 -- 1. Direct table access by anon must be blocked on all 4 tables (SELECT, INSERT, UPDATE, DELETE)
 set local role anon;
@@ -105,8 +106,8 @@ declare
   v_status1 text;
   v_status2 text;
 begin
-  v_s1 := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run')->>'session_id')::uuid;
-  v_s2 := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run')->>'session_id')::uuid;
+  v_s1 := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run', 'MNTR-EALE-TEST-QR23-4567', 0)->>'session_id')::uuid;
+  v_s2 := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run', 'MNTR-EALE-TEST-QR23-4567', 0)->>'session_id')::uuid;
 
   select status into v_status1 from public.sessions where id = v_s1;
   select status into v_status2 from public.sessions where id = v_s2;
@@ -125,9 +126,9 @@ declare
   v_sid uuid;
   v_res jsonb;
 begin
-  v_sid := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run')->>'session_id')::uuid;
+  v_sid := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run', 'MNTR-EALE-TEST-QR23-4567', 0)->>'session_id')::uuid;
   update public.sessions set started_at = now() - interval '15 seconds' where id = v_sid;
-  v_res := public.finish_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid, 10000, array[10000]);
+  v_res := public.finish_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid, 10000, array[10000], 'MNTR-EALE-TEST-QR23-4567');
 
   if v_res->>'status' <> 'flagged' then
     raise exception 'Expected flagged status for impossible pace, got %', v_res->>'status';
@@ -135,7 +136,7 @@ begin
 end $$;
 select pass('impossible pace marks session as flagged');
 
--- 5. Delayed finish (>20s behind server) -> unverified, excluded from leaderboard, visible in get_my_stats
+-- 5. Delayed finish (>80s behind server) -> unverified, excluded from leaderboard, visible in get_my_stats
 do $$
 declare
   v_sid uuid;
@@ -143,10 +144,10 @@ declare
   v_lb jsonb;
   v_stats jsonb;
 begin
-  v_sid := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run')->>'session_id')::uuid;
-  -- Server elapsed = 120s, client = 90s (valid pace ~310 s/km, delay 30s > 20s)
-  update public.sessions set started_at = now() - interval '120 seconds' where id = v_sid;
-  v_res := public.finish_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid, 90000, array[90000]);
+  v_sid := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run', 'MNTR-EALE-TEST-QR23-4567', 0)->>'session_id')::uuid;
+  -- Server elapsed = 190s, client = 90s (valid pace ~310 s/km, delay 100s > 80s)
+  update public.sessions set started_at = now() - interval '190 seconds' where id = v_sid;
+  v_res := public.finish_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid, 90000, array[90000], 'MNTR-EALE-TEST-QR23-4567');
 
   if v_res->>'status' <> 'unverified' or v_res->'rank_month' <> 'null'::jsonb or v_res->'rank_all' <> 'null'::jsonb then
     raise exception 'Expected unverified with null ranks, got %', v_res;
@@ -166,7 +167,7 @@ begin
     raise exception 'Unverified session missing from get_my_stats: %', v_stats;
   end if;
 end $$;
-select pass('delayed finish (>20s) -> unverified, excluded from leaderboard, visible in get_my_stats');
+select pass('delayed finish (>80s) -> unverified, excluded from leaderboard, visible in get_my_stats');
 
 -- 6. Client duration > server elapsed + 2s is clamped to server time
 do $$
@@ -175,9 +176,9 @@ declare
   v_res jsonb;
   v_dur int;
 begin
-  v_sid := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run')->>'session_id')::uuid;
+  v_sid := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run', 'MNTR-EALE-TEST-QR23-4567', 0)->>'session_id')::uuid;
   update public.sessions set started_at = now() - interval '60 seconds' where id = v_sid;
-  v_res := public.finish_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid, 90000, null);
+  v_res := public.finish_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid, 90000, null, 'MNTR-EALE-TEST-QR23-4567');
   v_dur := (v_res->>'duration_ms')::int;
 
   if v_res->>'status' <> 'valid' or v_dur > 61500 or v_dur < 59000 then
@@ -185,6 +186,96 @@ begin
   end if;
 end $$;
 select pass('client duration > server + 2s clamped to server elapsed time');
+
+-- 6b. QR verification & countdown checks
+select throws_ok(
+  $q$select public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run', 'ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ', 0)$q$,
+  'P0001',
+  'ERR_INVALID_QR',
+  'start_session with wrong QR raises ERR_INVALID_QR'
+);
+
+select throws_ok(
+  $q$select public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run', null, 0)$q$,
+  'P0001',
+  'ERR_INVALID_QR',
+  'start_session with missing QR raises ERR_INVALID_QR'
+);
+
+do $$
+declare
+  v_sid uuid;
+begin
+  v_sid := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run', 'MNTR-EALE-TEST-QR23-4567', 0)->>'session_id')::uuid;
+  update public.sessions set started_at = now() - interval '60 seconds' where id = v_sid;
+
+  begin
+    perform public.finish_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid, 60000, null, 'ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ');
+    raise exception 'Expected ERR_INVALID_QR on finish_session with wrong QR';
+  exception
+    when sqlstate 'P0001' then
+      if sqlerrm <> 'ERR_INVALID_QR' then
+        raise;
+      end if;
+  end;
+
+  begin
+    perform public.finish_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid, 60000, null, null);
+    raise exception 'Expected ERR_INVALID_QR on finish_session with missing QR';
+  exception
+    when sqlstate 'P0001' then
+      if sqlerrm <> 'ERR_INVALID_QR' then
+        raise;
+      end if;
+  end;
+
+  perform public.discard_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid);
+end $$;
+select pass('finish_session with wrong or missing QR raises ERR_INVALID_QR');
+
+do $$
+declare
+  v_start jsonb;
+  v_sid uuid;
+  v_started_at timestamptz;
+begin
+  v_start := public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run', 'MNTR-EALE-TEST-QR23-4567', 10);
+  v_sid := (v_start->>'session_id')::uuid;
+  v_started_at := (v_start->>'started_at')::timestamptz;
+
+  if v_started_at <= now() then
+    raise exception 'Expected future started_at for countdown_s=10, got %', v_started_at;
+  end if;
+
+  begin
+    perform public.finish_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid, 60000, null, 'MNTR-EALE-TEST-QR23-4567');
+    raise exception 'Expected ERR_INVALID_INPUT when finishing during countdown';
+  exception
+    when sqlstate 'P0001' then
+      if sqlerrm <> 'ERR_INVALID_INPUT' then
+        raise;
+      end if;
+  end;
+
+  perform public.discard_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid);
+end $$;
+select pass('start_session with countdown_s=10 sets future started_at and rejects premature finish_session');
+
+do $$
+declare
+  v_sid uuid;
+  v_res jsonb;
+begin
+  v_sid := (public.start_session('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 1, 'run', 'MNTR-EALE-TEST-QR23-4567', 0)->>'session_id')::uuid;
+  -- Server elapsed = 135s, client = 90s (valid pace ~310 s/km, scan delay 45s <= 80s)
+  update public.sessions set started_at = now() - interval '135 seconds' where id = v_sid;
+  v_res := public.finish_session('AAAA-BBBB-CCCC-DDDD-EEEE', v_sid, 90000, array[90000], 'MNTR-EALE-TEST-QR23-4567');
+
+  if v_res->>'status' <> 'valid' then
+    raise exception 'Expected valid status for 45s scan delay (<= 80s), got %', v_res;
+  end if;
+end $$;
+select pass('finish_session with 45s scan delay (<= 80s) is marked valid');
 
 -- 7. Europe/Rome monthly leaderboard boundary & rank > 50 sticky entry
 do $$
@@ -208,10 +299,10 @@ begin
       || substr(v_alphabet, (i % 32) + 1, 1);
 
     perform public.create_profile('Runner_' || i, v_secret);
-    v_sid := (public.start_session(v_secret, 'parco-1', 3, 'run')->>'session_id')::uuid;
+    v_sid := (public.start_session(v_secret, 'parco-1', 3, 'run', 'MNTR-EALE-TEST-QR23-4567', 0)->>'session_id')::uuid;
     -- 3 laps = 870m; durations 201000ms .. 252000ms (valid pace ~231..290 s/km)
     update public.sessions set started_at = now() - make_interval(secs => 200 + i) where id = v_sid;
-    perform public.finish_session(v_secret, v_sid, 200000 + (i * 1000), null);
+    perform public.finish_session(v_secret, v_sid, 200000 + (i * 1000), null, 'MNTR-EALE-TEST-QR23-4567');
     update public.sessions set finished_at = v_month_start + interval '1 hour' + make_interval(secs => i) where id = v_sid;
 
     if i = 52 then
@@ -222,9 +313,9 @@ begin
   -- Add 1 session from previous Europe/Rome month with fastest time (150000ms)
   v_secret_prev := 'CCCCDDDDEEEEFFFFGGGG';
   perform public.create_profile('PrevMonthFast', v_secret_prev);
-  v_sid := (public.start_session(v_secret_prev, 'parco-1', 3, 'run')->>'session_id')::uuid;
+  v_sid := (public.start_session(v_secret_prev, 'parco-1', 3, 'run', 'MNTR-EALE-TEST-QR23-4567', 0)->>'session_id')::uuid;
   update public.sessions set started_at = now() - interval '150 seconds' where id = v_sid;
-  perform public.finish_session(v_secret_prev, v_sid, 150000, null);
+  perform public.finish_session(v_secret_prev, v_sid, 150000, null, 'MNTR-EALE-TEST-QR23-4567');
   update public.sessions set finished_at = v_month_start - interval '1 hour' where id = v_sid;
 
   v_lb_month := public.get_leaderboard('parco-1', 3, 'run', 'month', v_secret_52);
