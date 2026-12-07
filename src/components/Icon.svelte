@@ -21,7 +21,9 @@
     | 'chevron-left'
     | 'chevron-down'
     | 'alert'
-    | 'trash';
+    | 'trash'
+    | 'qr'
+    | 'camera';
 </script>
 
 <script lang="ts">
@@ -123,6 +125,17 @@
     <path d="M6.5 6.5 7.5 19.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5l1-13" />
     <line x1="10" y1="11" x2="10" y2="16.5" />
     <line x1="14" y1="11" x2="14" y2="16.5" />
+  {:else if name === 'qr'}
+    <rect x="3.5" y="3.5" width="6" height="6" rx="1" />
+    <rect x="14.5" y="3.5" width="6" height="6" rx="1" />
+    <rect x="3.5" y="14.5" width="6" height="6" rx="1" />
+    <path d="M14.5 14.5h2v2h-2z" />
+    <path d="M18.5 14.5h2v2" />
+    <path d="M14.5 18.5h2v2" />
+    <path d="M18.5 18.5h2v2h-2" />
+  {:else if name === 'camera'}
+    <path d="M3.5 8.5A2 2 0 0 1 5.5 6.5h2.2l1.4-2h5.8l1.4 2h2.2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9Z" />
+    <circle cx="12" cy="13" r="3.5" />
   {/if}
 </svg>
 

@@ -1,4 +1,6 @@
 -- Initial track metadata for MONTEREALE (parco-1).
+-- NOTE: qr_token_hash below is for local development & pgTAP tests ONLY (token: MNTR-EALE-TEST-QR23-4567).
+-- In production, generate a secret QR token with `npm run qr` and run its printed UPDATE SQL.
 insert into public.tracks (
   id,
   name,
@@ -7,7 +9,8 @@ insert into public.tracks (
   min_pace_walk_s_per_km,
   max_pace_s_per_km,
   max_session_min,
-  active
+  active,
+  qr_token_hash
 )
 values (
   'parco-1',
@@ -17,7 +20,8 @@ values (
   240,
   1500,
   120,
-  true
+  true,
+  extensions.digest(convert_to('MNTREALETESTQR234567', 'UTF8'), 'sha256')
 )
 on conflict (id) do update set
   name = excluded.name,
@@ -26,4 +30,5 @@ on conflict (id) do update set
   min_pace_walk_s_per_km = excluded.min_pace_walk_s_per_km,
   max_pace_s_per_km = excluded.max_pace_s_per_km,
   max_session_min = excluded.max_session_min,
-  active = excluded.active;
+  active = excluded.active,
+  qr_token_hash = excluded.qr_token_hash;

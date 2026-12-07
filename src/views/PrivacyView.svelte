@@ -49,6 +49,12 @@
         le tue richieste e ripristinare il profilo.
       </li>
       <li>
+        <strong>Fotocamera solo in locale per il QR:</strong> l'accesso alla fotocamera viene
+        usato esclusivamente in tempo reale sul tuo dispositivo per inquadrare il codice QR del
+        cartello alla partenza e all'arrivo. Nessuna foto o video viene mai salvata o trasmessa,
+        e la geolocalizzazione GPS resta completamente inutilizzata.
+      </li>
+      <li>
         <strong>Zero cookie e zero tracciamento:</strong> questo sito non usa cookie, non usa
         analytics di terze parti, non usa font o script esterni e non raccoglie la geolocalizzazione
         GPS.

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-qr/
 .env*
 !.env.example
 .supabase/
