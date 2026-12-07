@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { LAPS_OPTIONS } from '../config';
+  import { COUNTDOWN_OPTIONS, LAPS_OPTIONS } from '../config';
   import Icon from '../components/Icon.svelte';
+  import QrScannerModal from '../components/QrScannerModal.svelte';
   import { equivalentDistanceM, formatDistance } from '../lib/pace';
+  import { vibrateFeedback } from '../lib/qr-scanner';
   import { RpcError, startSession } from '../lib/rpc';
   import type { StoredProfile } from '../lib/storage';
   import { startTimer, type ActiveTimerState } from '../lib/timer';
@@ -12,10 +14,12 @@
     trackInfo: TrackInfo;
     selectedMode: SessionMode;
     selectedLaps: number;
+    selectedCountdownSec: number;
     isWaking: boolean;
     pendingSyncCount: number;
     onSelectMode: (mode: SessionMode) => void;
     onSelectLaps: (laps: number) => void;
+    onSelectCountdown: (sec: number) => void;
     onSessionStarted: (timer: ActiveTimerState) => void;
     onOpenLeaderboard: () => void;
     onOpenProfile: () => void;
@@ -27,10 +31,12 @@
     trackInfo,
     selectedMode,
     selectedLaps,
+    selectedCountdownSec,
     isWaking,
     pendingSyncCount,
     onSelectMode,
     onSelectLaps,
+    onSelectCountdown,
     onSessionStarted,
     onOpenLeaderboard,
     onOpenProfile,
@@ -38,16 +44,30 @@
   }: Props = $props();
 
   let starting = $state(false);
-  let errorMsg = $state<string | null>(null);
+  let scannerOpen = $state(false);
+  let scannerError = $state<string | null>(null);
 
   const selectedDistanceM = $derived(
     equivalentDistanceM(selectedLaps, trackInfo.lap_length_m),
   );
 
-  async function handleStart() {
+  function handleOpenScanner() {
     if (starting) return;
+    scannerError = null;
+    scannerOpen = true;
+  }
+
+  function handleCancelScanner() {
+    if (starting) return;
+    scannerOpen = false;
+    scannerError = null;
+  }
+
+  async function handleQrDetected(qrToken: string) {
+    if (starting) return;
+    vibrateFeedback(80);
     starting = true;
-    errorMsg = null;
+    scannerError = null;
 
     try {
       const res = await startSession({
@@ -55,11 +75,21 @@
         track_id: trackInfo.id,
         laps_target: selectedLaps,
         mode: selectedMode,
+        qr_token: qrToken,
+        countdown_s: selectedCountdownSec,
       });
-      const timerState = startTimer(res.session_id, trackInfo.id, selectedMode, selectedLaps);
+      const timerState = startTimer(
+        res.session_id,
+        trackInfo.id,
+        selectedMode,
+        selectedLaps,
+        Date.now() + selectedCountdownSec * 1000,
+        selectedCountdownSec,
+      );
+      scannerOpen = false;
       onSessionStarted(timerState);
     } catch (err) {
-      errorMsg =
+      scannerError =
         err instanceof RpcError
           ? err.message
           : 'Impossibile avviare la sessione. Controlla la connessione.';
@@ -146,24 +176,31 @@
         </button>
       {/each}
     </div>
-  </div>
 
-  {#if errorMsg}
-    <div class="banner banner-danger" role="alert">
-      <Icon name="alert" size={20} />
-      <span>{errorMsg}</span>
+    <span class="field-label">Conto alla rovescia</span>
+    <div class="segmented segmented-3" role="group" aria-label="Conto alla rovescia alla partenza">
+      {#each COUNTDOWN_OPTIONS as sec}
+        <button
+          type="button"
+          class="seg-btn tabular"
+          aria-pressed={selectedCountdownSec === sec}
+          onclick={() => onSelectCountdown(sec)}
+        >
+          <span>{sec} s</span>
+        </button>
+      {/each}
     </div>
-  {/if}
+  </div>
 
   <div class="thumb-zone">
     <button
       type="button"
-      class="btn btn-go btn-block"
+      class="btn btn-go btn-block btn-scan-start"
       disabled={starting}
-      onclick={handleStart}
+      onclick={handleOpenScanner}
     >
-      <Icon name="play" size={24} />
-      <span>{starting ? 'Avvio...' : 'VIA!'}</span>
+      <Icon name="qr" size={24} />
+      <span>{starting ? 'Avvio...' : 'Scansiona QR e VIA!'}</span>
     </button>
 
     <div class="nav-row">
@@ -180,10 +217,31 @@
   </div>
 </section>
 
+{#if scannerOpen}
+  <QrScannerModal
+    purpose="start"
+    trackId={trackInfo.id}
+    trackName={trackInfo.name}
+    busy={starting}
+    externalError={scannerError}
+    onDetected={handleQrDetected}
+    onCancel={handleCancelScanner}
+  />
+{/if}
+
 <style>
   .home-hero {
     display: flex;
     flex-direction: column;
     gap: 0.2rem;
+  }
+
+  .segmented-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .btn-scan-start {
+    font-size: 1.2rem;
+    letter-spacing: 0.01em;
   }
 </style>

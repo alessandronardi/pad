@@ -10,12 +10,21 @@
     TRACK_ID,
     TRACK_NAME,
   } from './config';
-  import { navigateTo, onRouteChange, parseRoute, type AppView, type ParsedRoute } from './lib/router';
+  import {
+    navigateTo,
+    onRouteChange,
+    parseRoute,
+    stripQrFromLocation,
+    type AppView,
+    type ParsedRoute,
+  } from './lib/router';
   import { getTrack, RpcError } from './lib/rpc';
   import {
     getCachedTrackInfo,
+    getStoredCountdownSec,
     getStoredProfile,
     saveCachedTrackInfo,
+    saveStoredCountdownSec,
     type StoredProfile,
   } from './lib/storage';
   import {
@@ -48,6 +57,8 @@
     };
   }
 
+  stripQrFromLocation();
+
   const initialRoute = parseRoute();
   const initialProfile = getStoredProfile();
   const initialTimer = getTimerState();
@@ -62,6 +73,7 @@
 
   let selectedMode = $state<SessionMode>('run');
   let selectedLaps = $state<number>(LAPS_OPTIONS[1] ?? 3);
+  let selectedCountdownSec = $state<number>(getStoredCountdownSec());
   let isWaking = $state(false);
   let pendingSyncCount = $state(getPendingFinishes().length);
   let previousNonPrivacyView = $state<AppView>('home');
@@ -227,10 +239,15 @@
         {trackInfo}
         {selectedMode}
         {selectedLaps}
+        {selectedCountdownSec}
         {isWaking}
         {pendingSyncCount}
         onSelectMode={(m) => (selectedMode = m)}
         onSelectLaps={(l) => (selectedLaps = l)}
+        onSelectCountdown={(sec) => {
+          selectedCountdownSec = sec;
+          saveStoredCountdownSec(sec);
+        }}
         onSessionStarted={(timer) => {
           activeTimer = timer;
           openView('timer');

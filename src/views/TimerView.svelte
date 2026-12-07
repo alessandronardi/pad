@@ -1,24 +1,30 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { DEFAULT_COUNTDOWN_S, STOP_QR_WINDOW_MS } from '../config';
   import Icon from '../components/Icon.svelte';
+  import QrScannerModal from '../components/QrScannerModal.svelte';
   import StopConfirmButton from '../components/StopConfirmButton.svelte';
   import { equivalentDistanceM, formatDistance, formatDuration } from '../lib/pace';
+  import { vibrateFeedback } from '../lib/qr-scanner';
   import { discardSession, finishSession, RpcError } from '../lib/rpc';
   import type { StoredProfile } from '../lib/storage';
   import { enqueueFinish, isRetryableFinishError } from '../lib/sync-queue';
   import {
+    canRecordLapSplit,
     cancelStop,
     clearTimer,
+    expirePendingStop,
+    getCountdownRemainingMs,
     getElapsedMs,
+    getStopValidationRemainingMs,
     getTimerState,
+    isInCountdown,
     recordLapSplit,
     requestStop,
     type ActiveTimerState,
   } from '../lib/timer';
   import { createWakeLock } from '../lib/wake-lock';
   import type { FinishSessionResult, SessionMode, TrackInfo } from '../types/rpc';
-
-  const STOP_WINDOW_MS = 5_000;
 
   export type TimerFinishedOutcome =
     | {
@@ -50,10 +56,31 @@
   let nowMs = $state(Date.now());
   let saving = $state(false);
   let errorMsg = $state<string | null>(null);
+  let stopExpiredNotice = $state(false);
   let wakeSupported = $state(false);
   let wakeActive = $state(false);
 
+  let wasInCountdown = isInCountdown(untrack(() => initialState), Date.now());
+  let lastVibratedCountdownSec: number | null = null;
+
+  const inCountdown = $derived(isInCountdown(timerState, nowMs));
+  const countdownRemainingMs = $derived(getCountdownRemainingMs(timerState, nowMs));
+  const countdownTotalMs = $derived((timerState.countdownSec ?? DEFAULT_COUNTDOWN_S) * 1000);
+  const countdownDisplaySec = $derived(Math.ceil(countdownRemainingMs / 1000));
+  const countdownProgressPct = $derived(
+    countdownTotalMs > 0
+      ? Math.max(0, Math.min(100, (countdownRemainingMs / countdownTotalMs) * 100))
+      : 0,
+  );
+
   const elapsedMs = $derived(getElapsedMs(timerState, nowMs));
+  const isPendingStop = $derived(timerState.pendingStopAtClientMs !== null);
+  const stopRemainingMs = $derived(
+    getStopValidationRemainingMs(timerState, STOP_QR_WINDOW_MS, nowMs),
+  );
+  const stopRemainingSec = $derived(Math.ceil(stopRemainingMs / 1000));
+  const canSplit = $derived(canRecordLapSplit(timerState, nowMs));
+
   const targetDistanceM = $derived(
     equivalentDistanceM(timerState.lapsTarget, trackInfo.lap_length_m),
   );
@@ -61,16 +88,7 @@
     Math.min(timerState.splitsMs.length + 1, timerState.lapsTarget),
   );
 
-  const countdownSeconds = $derived.by(() => {
-    if (timerState.pendingStopAtClientMs === null) return 5;
-    const remainingMs = Math.max(
-      0,
-      timerState.pendingStopAtClientMs + STOP_WINDOW_MS - nowMs,
-    );
-    return Math.ceil(remainingMs / 1000);
-  });
-
-  async function finalizeSession() {
+  async function finalizeSession(qrToken: string) {
     if (saving) return;
     saving = true;
     errorMsg = null;
@@ -85,6 +103,7 @@
         session_id: latest.sessionId,
         client_duration_ms: clientDurationMs,
         splits_ms: splitsMs,
+        qr_token: qrToken,
       });
       clearTimer();
       onFinished({
@@ -100,6 +119,7 @@
           session_id: latest.sessionId,
           client_duration_ms: clientDurationMs,
           splits_ms: splitsMs,
+          qr_token: qrToken,
         });
         clearTimer();
         onFinished({
@@ -123,9 +143,35 @@
   function tick() {
     const currentNow = Date.now();
     nowMs = currentNow;
-    const pending = timerState.pendingStopAtClientMs;
-    if (pending !== null && !saving && currentNow - pending >= STOP_WINDOW_MS) {
-      void finalizeSession();
+
+    const currentlyInCountdown = isInCountdown(timerState, currentNow);
+    const isPageVisible =
+      typeof document === 'undefined' || document.visibilityState === 'visible';
+
+    if (currentlyInCountdown) {
+      wasInCountdown = true;
+      const secLeft = Math.ceil(getCountdownRemainingMs(timerState, currentNow) / 1000);
+      if (secLeft >= 1 && secLeft <= 3 && secLeft !== lastVibratedCountdownSec) {
+        lastVibratedCountdownSec = secLeft;
+        if (isPageVisible) {
+          vibrateFeedback(40);
+        }
+      }
+    } else if (wasInCountdown) {
+      wasInCountdown = false;
+      lastVibratedCountdownSec = null;
+      if (isPageVisible) {
+        vibrateFeedback([120, 60, 160]);
+      }
+    }
+
+    if (timerState.pendingStopAtClientMs !== null && !saving) {
+      const { expired, state } = expirePendingStop(STOP_QR_WINDOW_MS, currentNow);
+      if (expired && state) {
+        timerState = state;
+        stopExpiredNotice = true;
+        errorMsg = null;
+      }
     }
   }
 
@@ -138,6 +184,8 @@
   }
 
   function handleRequestStop() {
+    stopExpiredNotice = false;
+    errorMsg = null;
     const updated = requestStop(Date.now());
     if (updated) {
       timerState = updated;
@@ -146,11 +194,19 @@
   }
 
   function handleCancelStop() {
+    if (saving) return;
+    errorMsg = null;
     const updated = cancelStop();
     if (updated) {
       timerState = updated;
       nowMs = Date.now();
     }
+  }
+
+  function handleStopQrDetected(qrToken: string) {
+    if (saving) return;
+    vibrateFeedback([100, 50, 100]);
+    void finalizeSession(qrToken);
   }
 
   async function handleDiscard() {
@@ -178,6 +234,8 @@
     if (wakeLock.supported) {
       void wakeLock.acquire();
     }
+
+    tick();
 
     const intervalId = window.setInterval(tick, 200);
     const onVisibility = () => {
@@ -221,69 +279,136 @@
     </p>
   {/if}
 
-  <div class="card timer-card">
-    <div class="row-between">
-      <span class="live-badge">
-        <span class="live-dot" aria-hidden="true"></span>
-        <span>LIVE</span>
-      </span>
-      <p class="timer-sub tabular" style="margin:0;">
-        Giro {currentLap} di {timerState.lapsTarget}
+  {#if inCountdown}
+    <div class="card timer-card countdown-card" role="status" aria-live="polite">
+      <div class="row-between">
+        <span class="badge badge-warn countdown-badge">
+          PREPARATI ALLA PARTENZA
+        </span>
+        <span class="timer-sub tabular" style="margin:0;">
+          Via tra {countdownDisplaySec} s
+        </span>
+      </div>
+
+      <div class="countdown-giant tabular" aria-label="Secondi alla partenza">
+        {countdownDisplaySec}
+      </div>
+
+      <div class="countdown-bar countdown-bar-lg" aria-hidden="true">
+        <div class="countdown-bar-fill" style="width: {countdownProgressPct}%"></div>
+      </div>
+
+      <p class="countdown-hint">
+        Puoi bloccare lo schermo e mettere il telefono in tasca
       </p>
     </div>
 
-    <div class="lap-stepper" aria-hidden="true">
-      {#each Array.from({ length: timerState.lapsTarget }, (_, idx) => idx) as idx}
-        <span
-          class="lap-seg {idx < timerState.splitsMs.length
-            ? 'is-done'
-            : idx === currentLap - 1
-              ? 'is-current'
-              : ''}"
-        ></span>
-      {/each}
+    <div class="thumb-zone">
+      <button
+        type="button"
+        class="btn btn-danger btn-block"
+        disabled={saving}
+        onclick={() => void handleDiscard()}
+      >
+        <Icon name="trash" size={20} />
+        <span>{saving ? 'Annullamento...' : 'Annulla partenza'}</span>
+      </button>
+    </div>
+  {:else}
+    <div class="card timer-card">
+      <div class="row-between">
+        <span class="live-badge">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span>LIVE</span>
+        </span>
+        <p class="timer-sub tabular" style="margin:0;">
+          Giro {currentLap} di {timerState.lapsTarget}
+        </p>
+      </div>
+
+      <div class="lap-stepper" aria-hidden="true">
+        {#each Array.from({ length: timerState.lapsTarget }, (_, idx) => idx) as idx}
+          <span
+            class="lap-seg {idx < timerState.splitsMs.length
+              ? 'is-done'
+              : idx === currentLap - 1
+                ? 'is-current'
+                : ''}"
+          ></span>
+        {/each}
+      </div>
+
+      <div class="timer-display tabular" aria-live="off">
+        {formatDuration(elapsedMs)}
+      </div>
+
+      {#if timerState.splitsMs.length > 0}
+        <div class="split-pill tabular">
+          Ultimo intertempo ({timerState.splitsMs.length}):{' '}
+          <strong>
+            {formatDuration(timerState.splitsMs[timerState.splitsMs.length - 1], true)}
+          </strong>
+        </div>
+      {/if}
     </div>
 
-    <div class="timer-display tabular" aria-live="off">
-      {formatDuration(elapsedMs)}
-    </div>
-
-    {#if timerState.splitsMs.length > 0}
-      <div class="split-pill tabular">
-        Ultimo intertempo ({timerState.splitsMs.length}):{' '}
-        <strong>{formatDuration(timerState.splitsMs[timerState.splitsMs.length - 1], true)}</strong>
+    {#if stopExpiredNotice}
+      <div class="banner banner-warn" role="status" aria-live="polite">
+        <Icon name="alert" size={20} />
+        <span>
+          <strong>Finestra QR scaduta (60 s):</strong> lo stop è decaduto e il cronometro è
+          ripartito dal tempo reale. Avvicinati al cartello e tocca di nuovo STOP per confermare
+          l'arrivo, oppure annulla la sessione.
+        </span>
       </div>
     {/if}
-  </div>
 
-  {#if errorMsg}
-    <div class="banner banner-danger" role="alert">
-      <Icon name="alert" size={20} />
-      <span>{errorMsg}</span>
+    {#if errorMsg && !isPendingStop}
+      <div class="banner banner-danger" role="alert">
+        <Icon name="alert" size={20} />
+        <span>{errorMsg}</span>
+      </div>
+    {/if}
+
+    <div class="thumb-zone">
+      {#if timerState.lapsTarget > 1}
+        <button
+          type="button"
+          class="btn btn-outline btn-block"
+          disabled={saving || isPendingStop || !canSplit}
+          onclick={handleRecordSplit}
+        >
+          <Icon name="lap" size={20} />
+          <span>
+            {canSplit
+              ? `GIRO (${timerState.splitsMs.length})`
+              : 'Ultimo giro — usa STOP al traguardo'}
+          </span>
+        </button>
+      {/if}
+
+      <StopConfirmButton
+        disabled={saving || isPendingStop}
+        onRequestStop={handleRequestStop}
+        onDiscardSession={() => void handleDiscard()}
+      />
     </div>
+
+    {#if isPendingStop}
+      <QrScannerModal
+        purpose="stop"
+        trackId={trackInfo.id}
+        trackName={trackInfo.name}
+        frozenDurationLabel={formatDuration(elapsedMs, true)}
+        remainingSeconds={stopRemainingSec}
+        busy={saving}
+        externalError={errorMsg}
+        onDetected={handleStopQrDetected}
+        onCancel={handleCancelStop}
+        onDiscardSession={() => void handleDiscard()}
+      />
+    {/if}
   {/if}
-
-  <div class="thumb-zone">
-    <button
-      type="button"
-      class="btn btn-outline btn-block"
-      disabled={saving || timerState.pendingStopAtClientMs !== null}
-      onclick={handleRecordSplit}
-    >
-      <Icon name="lap" size={20} />
-      <span>GIRO ({timerState.splitsMs.length})</span>
-    </button>
-
-    <StopConfirmButton
-      pendingStopAtClientMs={timerState.pendingStopAtClientMs}
-      {countdownSeconds}
-      disabled={saving}
-      onRequestStop={handleRequestStop}
-      onCancelStop={handleCancelStop}
-      onConfirmStop={() => void finalizeSession()}
-      onDiscardSession={() => void handleDiscard()}
-    />
-  </div>
 </section>
 
 <style>
@@ -291,6 +416,37 @@
     padding: 1.35rem 1.1rem;
     gap: 0.85rem;
     border-top: 4px solid var(--accent-vivid, var(--accent));
+  }
+
+  .countdown-card {
+    border-top-color: var(--warn-border);
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .countdown-badge {
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .countdown-giant {
+    font-size: clamp(4.75rem, 24vw, 6.75rem);
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.04em;
+    color: var(--text);
+    padding: 0.5rem 0;
+  }
+
+  .countdown-bar-lg {
+    height: 10px;
+  }
+
+  .countdown-hint {
+    margin: 0.25rem 0 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-muted);
   }
 
   .split-pill {

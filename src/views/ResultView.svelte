@@ -127,8 +127,8 @@
       <div class="banner banner-warn" role="status">
         <Icon name="alert" size={20} />
         <span>
-          <strong>Sessione non verificata:</strong> il salvataggio è arrivato con oltre 20
-          secondi di ritardo rispetto al server, quindi resta nel tuo profilo ma è escluso dalla
+          <strong>Sessione non verificata:</strong> il risultato è stato sincronizzato offline con
+          ritardo dopo il traguardo, quindi resta nel tuo storico personale ma è escluso dalla
           classifica pubblica.
         </span>
       </div>
