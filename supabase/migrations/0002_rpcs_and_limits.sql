@@ -855,7 +855,7 @@ begin
 
     insert into public.reports (session_id, reporter_profile_id)
     values (v_session_id, v_reporter_id)
-    on conflict (session_id, reporter_profile_id) do nothing;
+    on conflict on constraint reports_session_id_reporter_profile_id_key do nothing;
 
     v_reported := found;
   else

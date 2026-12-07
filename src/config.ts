@@ -9,7 +9,7 @@ export const TRACK_ID = 'parco-1';
 /** Nome visualizzato del percorso. */
 export const TRACK_NAME = 'MONTEREALE';
 
-/** Lunghezza di un giro completo in metri. */
+/** Lunghezza di un giro completo in metri (valore indicativo non puntuale, determinato tramite Google Maps). */
 export const LAP_LENGTH_M = 290;
 
 /** Opzioni selezionabili per il numero di giri. */
@@ -28,7 +28,7 @@ export const MAX_PACE_S_PER_KM = 1500;
 export const MAX_SESSION_MIN = 120;
 
 /** Contatto mostrato nella pagina Info e privacy. */
-export const PRIVACY_CONTACT: string | null = null; // TODO: inserire indirizzo di contatto per richieste privacy
+export const PRIVACY_CONTACT: string | null = 'giastspam@gmail.com';
 
 /** URL pubblico del progetto Supabase. */
 export const SUPABASE_URL: string = import.meta.env.VITE_SUPABASE_URL ?? '';

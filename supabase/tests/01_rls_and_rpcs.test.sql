@@ -210,7 +210,7 @@ begin
     perform public.create_profile('Runner_' || i, v_secret);
     v_sid := (public.start_session(v_secret, 'parco-1', 3, 'run')->>'session_id')::uuid;
     -- 3 laps = 870m; durations 201000ms .. 252000ms (valid pace ~231..290 s/km)
-    update public.sessions set started_at = now() - interval '300 seconds' where id = v_sid;
+    update public.sessions set started_at = now() - make_interval(secs => 200 + i) where id = v_sid;
     perform public.finish_session(v_secret, v_sid, 200000 + (i * 1000), null);
     update public.sessions set finished_at = v_month_start + interval '1 hour' + make_interval(secs => i) where id = v_sid;
 
@@ -223,7 +223,7 @@ begin
   v_secret_prev := 'CCCCDDDDEEEEFFFFGGGG';
   perform public.create_profile('PrevMonthFast', v_secret_prev);
   v_sid := (public.start_session(v_secret_prev, 'parco-1', 3, 'run')->>'session_id')::uuid;
-  update public.sessions set started_at = now() - interval '200 seconds' where id = v_sid;
+  update public.sessions set started_at = now() - interval '150 seconds' where id = v_sid;
   perform public.finish_session(v_secret_prev, v_sid, 150000, null);
   update public.sessions set finished_at = v_month_start - interval '1 hour' where id = v_sid;
 
