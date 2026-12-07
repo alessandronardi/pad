@@ -1,0 +1,37 @@
+/**
+ * Configurazione centrale del percorso e dell'app.
+ * I parametri del percorso fungono anche da fallback offline rispetto alla RPC `get_track`.
+ */
+
+/** Slug stabile del percorso usato nell'URL del QR (/t/parco-1). Non cambiare dopo la stampa. */
+export const TRACK_ID = 'parco-1';
+
+/** Nome visualizzato del percorso. */
+export const TRACK_NAME = 'MONTEREALE';
+
+/** Lunghezza di un giro completo in metri. */
+export const LAP_LENGTH_M = 290;
+
+/** Opzioni selezionabili per il numero di giri. */
+export const LAPS_OPTIONS: readonly number[] = [1, 3, 5, 8, 10, 12];
+
+/** Passo minimo plausibile per la corsa (secondi per km). */
+export const MIN_PACE_RUN_S_PER_KM = 120;
+
+/** Passo minimo plausibile per la camminata (secondi per km). */
+export const MIN_PACE_WALK_S_PER_KM = 240;
+
+/** Passo massimo plausibile per corsa e camminata (secondi per km). */
+export const MAX_PACE_S_PER_KM = 1500;
+
+/** Durata massima di una sessione attiva in minuti. */
+export const MAX_SESSION_MIN = 120;
+
+/** Contatto mostrato nella pagina Info e privacy. */
+export const PRIVACY_CONTACT: string | null = null; // TODO: inserire indirizzo di contatto per richieste privacy
+
+/** URL pubblico del progetto Supabase. */
+export const SUPABASE_URL: string = import.meta.env.VITE_SUPABASE_URL ?? '';
+
+/** Chiave anon pubblica di Supabase (sicura lato client con RLS attiva). */
+export const SUPABASE_ANON_KEY: string = import.meta.env.VITE_SUPABASE_ANON_KEY ?? '';
