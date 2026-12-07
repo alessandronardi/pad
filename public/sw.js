@@ -110,11 +110,12 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(async () => {
           const cache = await caches.open(CACHE_NAME);
+          const matchOpts = { ignoreVary: true };
           return (
-            (await cache.match(request)) ||
-            (await cache.match('/t/parco-1')) ||
-            (await cache.match('/index.html')) ||
-            (await cache.match('/'))
+            (await cache.match(request, matchOpts)) ||
+            (await cache.match('/t/parco-1', matchOpts)) ||
+            (await cache.match('/index.html', matchOpts)) ||
+            (await cache.match('/', matchOpts))
           );
         })
     );
@@ -124,7 +125,7 @@ self.addEventListener('fetch', (event) => {
   // Static assets (built JS/CSS chunks, icons, manifest): cache-first with network fallback.
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(request);
+      const cached = await cache.match(request, { ignoreVary: true });
       if (cached) {
         return cached;
       }
