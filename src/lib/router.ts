@@ -39,7 +39,11 @@ const listeners = new Set<(route: ParsedRoute) => void>();
 
 function normalizeView(raw: string | null | undefined): AppView {
   if (!raw) return 'home';
-  const cleaned = raw.replace(/^#\/?/, '').trim().toLowerCase() as AppView;
+  const stripped = raw.replace(/^#\/?/, '').trim();
+  if (!stripped || stripped.toLowerCase().startsWith('qr=') || new URLSearchParams(stripped).has('qr')) {
+    return 'home';
+  }
+  const cleaned = stripped.toLowerCase() as AppView;
   return VALID_VIEWS.has(cleaned) ? cleaned : 'home';
 }
 
@@ -77,6 +81,37 @@ export function parseRoute(loc?: RouteLocationLike): ParsedRoute {
 export function buildRouteUrl(trackId: string, view: AppView = 'home'): string {
   const base = `/t/${encodeURIComponent(trackId || TRACK_ID)}`;
   return view === 'home' ? base : `${base}#${view}`;
+}
+
+/**
+ * Rimuove immediatamente il parametro `qr` da hash o query dell'URL corrente tramite
+ * `history.replaceState`, senza salvare o persistere il token in alcun modo.
+ * Restituisce `true` se un parametro `qr` era presente ed è stato rimosso.
+ */
+export function stripQrFromLocation(): boolean {
+  if (typeof window === 'undefined' || typeof window.location === 'undefined') {
+    return false;
+  }
+
+  const hashBody = (window.location.hash ?? '').replace(/^#/, '');
+  const hasQrInHash = hashBody.length > 0 && new URLSearchParams(hashBody).has('qr');
+  const hasQrInSearch =
+    typeof window.location.search === 'string' &&
+    window.location.search.length > 0 &&
+    new URLSearchParams(window.location.search).has('qr');
+
+  if (!hasQrInHash && !hasQrInSearch) {
+    return false;
+  }
+
+  const parsed = parseRoute();
+  const cleanUrl = buildRouteUrl(parsed.trackId, parsed.view);
+
+  if (typeof window.history !== 'undefined' && typeof window.history.replaceState === 'function') {
+    window.history.replaceState(null, '', cleanUrl);
+  }
+
+  return true;
 }
 
 /**
