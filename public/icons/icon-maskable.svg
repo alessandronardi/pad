@@ -1,13 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Classifica Podisti MONTEREALE">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" role="img" aria-label="PAL — Podisti Anonimi Loreto">
   <!-- Full-bleed background for adaptive maskable icon safe zone -->
-  <rect width="512" height="512" fill="#c83e00" />
-  <!-- Centered emblem kept inside the inner 80% safe circle -->
-  <rect x="230" y="108" width="52" height="22" rx="8" fill="#ffffff" />
-  <rect x="245" y="126" width="22" height="22" fill="#ffffff" />
-  <path d="M336 148l20 20" stroke="#ffffff" stroke-width="20" stroke-linecap="round" />
-  <circle cx="256" cy="274" r="118" fill="none" stroke="#ffffff" stroke-width="24" />
-  <circle cx="256" cy="274" r="84" fill="none" stroke="#ff9f76" stroke-width="8" stroke-dasharray="22 14" stroke-linecap="round" />
-  <line x1="256" y1="274" x2="310" y2="218" stroke="#ffffff" stroke-width="20" stroke-linecap="round" />
-  <circle cx="256" cy="274" r="18" fill="#ffffff" />
-  <circle cx="256" cy="274" r="7" fill="#0a0d12" />
+  <rect width="120" height="120" fill="#0A0D12" />
+  <!-- Emblem scaled to 78% inside inner maskable safe circle -->
+  <g transform="translate(60 60) scale(0.78) translate(-60 -60)">
+    <path d="M16 85H78L75.7 92H13.7L16 85Z" fill="#FF5A1F" />
+    <path d="M84 85H106L103.7 92H81.7L84 85Z" fill="#34D399" />
+    <g transform="translate(4.5 0) translate(60 50) skewX(-18) translate(-60 -50)">
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M18 74V26H36C43.5 26 47.5 30.2 47.5 37.5V42.5C47.5 49.8 43.5 54 36 54H27.5V74H18ZM27.5 45.5H35C37.8 45.5 39 44 39 41.5V38.5C39 36 37.8 34.5 35 34.5H27.5V45.5Z" fill="#FFFFFF" />
+      <path fill-rule="evenodd" clip-rule="evenodd" d="M47 74L57 26H66.5L76.5 74H67L65.4 64.5H58.1L56.5 74H47ZM59.4 56H64.1L61.75 39.5L59.4 56Z" fill="#FFFFFF" />
+      <path d="M80.5 74V26H90V65H102V74H80.5Z" fill="#FF5A1F" />
+    </g>
+  </g>
 </svg>

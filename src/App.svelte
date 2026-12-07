@@ -26,6 +26,7 @@
   import { getTimerState, type ActiveTimerState } from './lib/timer';
   import type { SessionMode, TrackInfo } from './types/rpc';
   import Icon from './components/Icon.svelte';
+  import PalLogo from './components/PalLogo.svelte';
   import HomeView from './views/HomeView.svelte';
   import LeaderboardView from './views/LeaderboardView.svelte';
   import OnboardingView from './views/OnboardingView.svelte';
@@ -140,13 +141,13 @@
 <div class="app-shell">
   <header class="top-bar">
     <div class="brand-block">
-      <div class="brand-mark" aria-hidden="true">
-        <Icon name="track" size={20} />
+      <div class="brand-mark brand-mark-logo" aria-hidden="true">
+        <PalLogo size={40} />
       </div>
       <div class="brand-copy">
-        <span class="brand-kicker">Classifica Podisti</span>
+        <p class="brand-title">Podisti Anonimi Loreto</p>
         <div class="brand-title-row">
-          <p class="brand-title">{trackInfo.name}</p>
+          <span class="brand-kicker">{trackInfo.name}</span>
           <span class="track-pill tabular">{trackInfo.lap_length_m} m</span>
         </div>
       </div>
