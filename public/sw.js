@@ -22,24 +22,48 @@ function isSupabaseOrApiRequest(url) {
   );
 }
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) =>
-        Promise.allSettled(
-          APP_SHELL_URLS.map((url) =>
-            fetch(url, { cache: 'reload' }).then((response) => {
-              if (response.ok) {
-                return cache.put(url, response);
-              }
-              return undefined;
-            })
-          )
-        )
-      )
-      .then(() => self.skipWaiting())
+function extractBuiltAssetUrls(html) {
+  const urls = new Set();
+  const attrRegex = /(?:src|href)=["'](\/assets\/[^"']+)["']/g;
+  let match;
+  while ((match = attrRegex.exec(html)) !== null) {
+    urls.add(match[1]);
+  }
+  return Array.from(urls);
+}
+
+async function precacheShell() {
+  const cache = await caches.open(CACHE_NAME);
+  const urlsToCache = new Set(APP_SHELL_URLS);
+
+  try {
+    const indexResponse = await fetch('/index.html', { cache: 'reload' });
+    if (indexResponse.ok) {
+      const html = await indexResponse.clone().text();
+      await cache.put('/index.html', indexResponse);
+      for (const assetUrl of extractBuiltAssetUrls(html)) {
+        urlsToCache.add(assetUrl);
+      }
+    }
+  } catch {
+    // Ignore network error during install; remaining shell entries are still attempted.
+  }
+
+  urlsToCache.delete('/index.html');
+  await Promise.allSettled(
+    Array.from(urlsToCache).map((url) =>
+      fetch(url, { cache: 'reload' }).then((response) => {
+        if (response.ok) {
+          return cache.put(url, response);
+        }
+        return undefined;
+      })
+    )
   );
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(precacheShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
