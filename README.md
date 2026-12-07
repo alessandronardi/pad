@@ -2,6 +2,8 @@
 
 Web app (PWA) gratuita e amatoriale per cronometrare i giri al parco, salvare i propri record personali e confrontarsi sulla classifica locale del percorso **MONTEREALE** (`parco-1`).
 
+**Sito live:** https://pad-3m1.pages.dev/t/parco-1
+
 ## Principi
 
 - **Nessun dato personale**: solo un nickname scelto dall'utente e un codice di recupero generato sul dispositivo.
