@@ -189,6 +189,67 @@ export interface CollectiveStatsResult {
   my_entry: CollectiveLeaderboardRow | null;
 }
 
+export interface SubmitManualDistanceParams {
+  secret: string;
+  track_id: string;
+  mode: SessionMode;
+  distance_m: number;
+  duration_ms: number;
+  performed_on?: string | null;
+}
+
+export interface SubmitManualDistanceResult {
+  id: string;
+  distance_m: number;
+  mode: SessionMode;
+  duration_ms: number;
+  performed_on: string;
+  status: 'valid' | 'flagged' | 'removed';
+  is_personal_record: boolean;
+  rank_month: number | null;
+  rank_all: number | null;
+}
+
+export interface DeleteManualDistanceParams {
+  secret: string;
+  performance_id: string;
+}
+
+export interface DeleteManualDistanceResult {
+  deleted: boolean;
+}
+
+export interface GetLongDistanceLeaderboardParams {
+  track_id: string;
+  distance_m: number;
+  mode: SessionMode;
+  period: LeaderboardPeriod;
+  secret?: string | null;
+}
+
+export interface LongDistanceLeaderboardRow {
+  rank: number;
+  performance_id: string;
+  nickname: string;
+  duration_ms: number;
+  performed_on: string;
+  is_me: boolean;
+}
+
+export interface LongDistanceLeaderboardResult {
+  entries: LongDistanceLeaderboardRow[];
+  my_entry: LongDistanceLeaderboardRow | null;
+}
+
+export interface ReportManualDistanceParams {
+  performance_id: string;
+  secret?: string | null;
+}
+
+export interface ReportManualDistanceResult {
+  reported: boolean;
+}
+
 /** Mappa completa delle 10 RPC disponibili su /rest/v1/rpc/<nome>. */
 export interface RpcContract {
   get_track: {
@@ -234,6 +295,22 @@ export interface RpcContract {
   get_collective_stats: {
     params: GetCollectiveStatsParams;
     result: CollectiveStatsResult;
+  };
+  submit_manual_distance: {
+    params: SubmitManualDistanceParams;
+    result: SubmitManualDistanceResult;
+  };
+  delete_manual_distance: {
+    params: DeleteManualDistanceParams;
+    result: DeleteManualDistanceResult;
+  };
+  get_long_distance_leaderboard: {
+    params: GetLongDistanceLeaderboardParams;
+    result: LongDistanceLeaderboardResult;
+  };
+  report_manual_distance: {
+    params: ReportManualDistanceParams;
+    result: ReportManualDistanceResult;
   };
 }
 

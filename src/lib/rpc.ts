@@ -6,17 +6,21 @@
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
 import type {
   CreateProfileParams,
+  DeleteManualDistanceParams,
   DeleteProfileParams,
   DiscardSessionParams,
   FinishSessionParams,
   GetCollectiveStatsParams,
   GetLeaderboardParams,
+  GetLongDistanceLeaderboardParams,
   GetMyStatsParams,
   GetTrackParams,
+  ReportManualDistanceParams,
   ReportSessionParams,
   RpcContract,
   RpcName,
   StartSessionParams,
+  SubmitManualDistanceParams,
 } from '../types/rpc';
 
 const RPC_TIMEOUT_MS = 12_000;
@@ -32,6 +36,8 @@ const PG_ERROR_MESSAGES: Record<string, string> = {
   ERR_SESSION_EXPIRED: 'La sessione ha superato il limite massimo di tempo ed è stata chiusa.',
   ERR_INVALID_QR:
     'Codice QR non valido o non riconosciuto per questo percorso. Inquadra il cartello ufficiale della pista.',
+  ERR_INVALID_PACE:
+    'Passo non plausibile per la distanza e la modalità scelte. Controlla ore, minuti e secondi.',
   ERR_INVALID_INPUT: 'Dati non validi. Controlla i parametri e riprova.',
   '23505': 'Questo nickname è già in uso. Scegline un altro.',
   '23514': 'Dati non validi. Controlla i parametri e riprova.',
@@ -202,3 +208,11 @@ export const reportSession = (params: ReportSessionParams) => callRpc('report_se
 export const publicCounters = () => callRpc('public_counters', {});
 export const getCollectiveStats = (params: GetCollectiveStatsParams) =>
   callRpc('get_collective_stats', params);
+export const submitManualDistance = (params: SubmitManualDistanceParams) =>
+  callRpc('submit_manual_distance', params);
+export const deleteManualDistance = (params: DeleteManualDistanceParams) =>
+  callRpc('delete_manual_distance', params);
+export const getLongDistanceLeaderboard = (params: GetLongDistanceLeaderboardParams) =>
+  callRpc('get_long_distance_leaderboard', params);
+export const reportManualDistance = (params: ReportManualDistanceParams) =>
+  callRpc('report_manual_distance', params);

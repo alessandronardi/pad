@@ -25,6 +25,7 @@
     type WeeklyGoal,
     type WeeklyGoalMetric,
   } from '../lib/local-log';
+  import { getLongDistanceLabel } from '../lib/long-distance';
   import {
     computePaceSecPerKm,
     equivalentDistanceM,
@@ -597,6 +598,8 @@
                     {session.mode === 'run' ? 'Corsa' : 'Camminata'}
                     {#if session.laps !== null}
                       · {session.laps} {session.laps === 1 ? 'giro' : 'giri'}
+                    {:else if session.source === 'manual_distance'}
+                      · {getLongDistanceLabel(session.distanceM)}
                     {/if}
                   </strong>
                   <div class="field-hint tabular">
@@ -610,6 +613,8 @@
                   <div>
                     {#if session.source === 'free_run'}
                       <span class="badge">Libero</span>
+                    {:else if session.source === 'manual_distance'}
+                      <span class="badge badge-warn">Autodichiarata</span>
                     {:else}
                       <span
                         class="badge {session.status === 'valid'

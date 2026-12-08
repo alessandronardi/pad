@@ -43,10 +43,24 @@ interface MockSession {
   status: 'running' | 'valid' | 'unverified' | 'flagged' | 'removed' | 'abandoned';
 }
 
+interface MockManualPerformance {
+  id: string;
+  profile_id: string;
+  track_id: string;
+  mode: 'run' | 'walk';
+  distance_m: number;
+  duration_ms: number;
+  performed_on: string;
+  status: 'valid' | 'flagged' | 'removed';
+  created_at: string;
+}
+
 interface MockDatabase {
   profiles: Map<string, MockProfile>;
   sessions: MockSession[];
   reports: Set<string>;
+  manualPerformances: MockManualPerformance[];
+  manualReports: Set<string>;
   seq: number;
   offline: boolean;
 }
@@ -60,6 +74,8 @@ function createSeededDb(): MockDatabase {
     profiles: new Map(),
     sessions: [],
     reports: new Set(),
+    manualPerformances: [],
+    manualReports: new Set(),
     seq: 1,
     offline: false,
   };
@@ -84,6 +100,20 @@ function createSeededDb(): MockDatabase {
     duration_ms: 265_000,
     splits_ms: [88_000, 177_000, 265_000],
     status: 'valid',
+  });
+
+  // Seed a 10 km manual long-distance performance for ElenaTrail
+  const todayIso = new Date().toISOString().slice(0, 10);
+  db.manualPerformances.push({
+    id: 'man-elena-10k',
+    profile_id: elenaId,
+    track_id: 'parco-1',
+    mode: 'run',
+    distance_m: 10000,
+    duration_ms: 2_940_000, // 49:00
+    performed_on: todayIso,
+    status: 'valid',
+    created_at: new Date(Date.now() - 3_600_000).toISOString(),
   });
 
   return db;
@@ -419,7 +449,132 @@ async function attachMockRpc(context: BrowserContext, db: MockDatabase) {
       if (!profile) return json({ message: 'ERR_UNAUTHORIZED' }, 401);
       db.profiles.delete(profile.secret);
       db.sessions = db.sessions.filter((s) => s.profile_id !== profile.id);
+      db.manualPerformances = db.manualPerformances.filter((m) => m.profile_id !== profile.id);
       return json({ deleted: true });
+    }
+
+    if (fn === 'submit_manual_distance') {
+      if (!profile) return json({ message: 'ERR_UNAUTHORIZED' }, 401);
+      const trackId = String(body.track_id ?? 'parco-1');
+      const mode = body.mode === 'walk' ? 'walk' : 'run';
+      const distanceM = Number(body.distance_m ?? 0);
+      const durationMs = Number(body.duration_ms ?? 0);
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const performedOn =
+        typeof body.performed_on === 'string' && body.performed_on.length > 0
+          ? body.performed_on
+          : todayIso;
+
+      if (![5000, 10000, 21097, 42195].includes(distanceM) || durationMs <= 0) {
+        return json({ message: 'ERR_INVALID_INPUT' }, 400);
+      }
+      const pace = durationMs / distanceM;
+      const minPace = mode === 'run' ? 150 : 300;
+      if (pace < minPace || pace > 1500) {
+        return json({ message: 'ERR_INVALID_PACE' }, 400);
+      }
+
+      const prevBest = db.manualPerformances
+        .filter(
+          (m) =>
+            m.profile_id === profile.id &&
+            m.track_id === trackId &&
+            m.mode === mode &&
+            m.distance_m === distanceM &&
+            m.status === 'valid',
+        )
+        .reduce<number | null>((acc, cur) => (acc === null || cur.duration_ms < acc ? cur.duration_ms : acc), null);
+
+      const perf: MockManualPerformance = {
+        id: `man-${db.seq++}`,
+        profile_id: profile.id,
+        track_id: trackId,
+        mode,
+        distance_m: distanceM,
+        duration_ms: durationMs,
+        performed_on: performedOn,
+        status: 'valid',
+        created_at: new Date().toISOString(),
+      };
+      db.manualPerformances.push(perf);
+
+      return json({
+        id: perf.id,
+        distance_m: perf.distance_m,
+        mode: perf.mode,
+        duration_ms: perf.duration_ms,
+        performed_on: perf.performed_on,
+        status: 'valid',
+        is_personal_record: prevBest === null || durationMs < prevBest,
+        rank_month: 1,
+        rank_all: 1,
+      });
+    }
+
+    if (fn === 'delete_manual_distance') {
+      if (!profile) return json({ message: 'ERR_UNAUTHORIZED' }, 401);
+      const perfId = String(body.performance_id ?? '');
+      const before = db.manualPerformances.length;
+      db.manualPerformances = db.manualPerformances.filter(
+        (m) => !(m.id === perfId && m.profile_id === profile.id),
+      );
+      if (db.manualPerformances.length === before) {
+        return json({ message: 'ERR_NOT_FOUND' }, 404);
+      }
+      return json({ deleted: true });
+    }
+
+    if (fn === 'get_long_distance_leaderboard') {
+      const trackId = String(body.track_id ?? 'parco-1');
+      const distanceM = Number(body.distance_m ?? 10000);
+      const mode = body.mode === 'walk' ? 'walk' : 'run';
+      const period = body.period === 'all' ? 'all' : 'month';
+      const now = new Date();
+      const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+      const bestByProfile = new Map<string, MockManualPerformance>();
+      for (const m of db.manualPerformances) {
+        if (
+          m.track_id !== trackId ||
+          m.distance_m !== distanceM ||
+          m.mode !== mode ||
+          m.status !== 'valid'
+        ) {
+          continue;
+        }
+        if (period === 'month' && !m.performed_on.startsWith(monthPrefix)) continue;
+        const prev = bestByProfile.get(m.profile_id);
+        if (!prev || m.duration_ms < prev.duration_ms) {
+          bestByProfile.set(m.profile_id, m);
+        }
+      }
+
+      const ranked = Array.from(bestByProfile.values())
+        .sort((a, b) => a.duration_ms - b.duration_ms)
+        .map((m, idx) => {
+          const owner = Array.from(db.profiles.values()).find((p) => p.id === m.profile_id);
+          return {
+            rank: idx + 1,
+            performance_id: m.id,
+            nickname: owner?.nickname ?? 'Anonimo',
+            duration_ms: m.duration_ms,
+            performed_on: m.performed_on,
+            is_me: profile ? m.profile_id === profile.id : false,
+          };
+        });
+
+      return json({
+        entries: ranked.slice(0, 50),
+        my_entry: ranked.find((r) => r.is_me) ?? null,
+      });
+    }
+
+    if (fn === 'report_manual_distance') {
+      const pid = String(body.performance_id ?? '');
+      const key = `${pid}:${profile?.id ?? 'anon'}`;
+      const already = db.manualReports.has(key);
+      db.manualReports.add(key);
+      return json({ reported: !already });
     }
 
     if (fn === 'public_counters') {
@@ -1001,6 +1156,80 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
     await expect(page.getByRole('list', { name: 'Primi 50 in classifica' })).toBeVisible();
 
     await assertPrivacyAndAccessibility(page, context, disallowed);
+    await context.close();
+  });
+
+  test('M9 manual long distances: pace validation, submit, leaderboard, profile badge, report & delete', async ({
+    browser,
+  }) => {
+    const db = createSeededDb();
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      locale: 'it-IT',
+    });
+    await attachMockRpc(context, db);
+    const page = await context.newPage();
+    const disallowed = attachNetworkAndPrivacyMonitor(page);
+
+    await page.goto('/t/parco-1');
+
+    // Create profile
+    await page.getByLabel('Scegli un nickname').fill('MaraRunner');
+    await page.getByRole('button', { name: 'Crea profilo' }).click();
+    await page.getByLabel('Ho salvato il codice').check();
+    await page.getByRole('button', { name: 'Continua' }).click();
+
+    // Open Leaderboard and switch to "Lunghe distanze"
+    await page.getByRole('button', { name: 'Classifica', exact: true }).click();
+    await page.getByRole('button', { name: 'Lunghe distanze' }).click();
+    await expect(page.getByText(/Lunghe distanze · Autodichiarate/)).toBeVisible();
+
+    // Seeded 10 km entry for ElenaTrail is visible
+    const longList = page.getByRole('list', { name: 'Classifica lunghe distanze' });
+    await expect(longList).toBeVisible();
+    await expect(longList.getByText('ElenaTrail')).toBeVisible();
+
+    // Open manual form and test live pace plausibility guard
+    await page.getByRole('button', { name: 'Inserisci il tuo tempo' }).click();
+    await page.getByLabel('Ore').fill('0');
+    await page.getByLabel('Minuti').fill('15');
+    await page.getByLabel('Secondi').fill('0');
+    await expect(page.getByText(/Passo troppo veloce/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Salva tempo autodichiarato' })).toBeDisabled();
+
+    // Enter a realistic 10 km time (45:30 -> 4:33 /km) and submit
+    await page.getByLabel('Minuti').fill('45');
+    await page.getByLabel('Secondi').fill('30');
+    await expect(page.getByText(/Passo stimato:/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Salva tempo autodichiarato' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Salva tempo autodichiarato' }).click();
+
+    await expect(page.getByText(/Tempo salvato! Nuovo record personale su 10 km/)).toBeVisible();
+    await expect(longList.getByText('MaraRunner')).toBeVisible();
+
+    // Report ElenaTrail's manual entry
+    await page.getByRole('button', { name: 'Segnala tempo di ElenaTrail' }).click();
+    await page.getByRole('button', { name: 'Conferma' }).click();
+    await expect(longList.getByText('Segnalato')).toBeVisible();
+
+    await assertPrivacyAndAccessibility(page, context, disallowed);
+
+    // Check Profile local activity log shows the self-declared 10 km with "Autodichiarata" badge
+    await page.getByRole('button', { name: 'Indietro' }).click();
+    await page.getByRole('button', { name: 'Profilo' }).click();
+    await expect(page.locator('.session-item').first()).toContainText('10 km');
+    await expect(page.locator('.session-item').first().getByText('Autodichiarata')).toBeVisible();
+
+    // Go back to Long Distances leaderboard and delete own entry
+    await page.getByRole('button', { name: 'Indietro' }).click();
+    await page.getByRole('button', { name: 'Classifica', exact: true }).click();
+    await page.getByRole('button', { name: 'Lunghe distanze' }).click();
+    await page.getByRole('button', { name: 'Elimina il tuo tempo su 10 km' }).click();
+    await page.getByRole('button', { name: 'Elimina', exact: true }).click();
+    await expect(longList.getByText('MaraRunner')).toHaveCount(0);
+
     await context.close();
   });
 });

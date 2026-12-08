@@ -39,6 +39,19 @@ export const MAX_SESSION_MIN = 120;
 /** Obiettivo collettivo mensile del parco in giri validi (es. 1000 giri ≈ 290 km). */
 export const MONTHLY_COLLECTIVE_GOAL_LAPS = 1000;
 
+/** Distanze ufficiali supportate per la classifica lunghe distanze autodichiarate (in metri). */
+export const LONG_DISTANCES_M = [5000, 10000, 21097, 42195] as const;
+export type LongDistanceM = (typeof LONG_DISTANCES_M)[number];
+
+/** Passo minimo plausibile sulle lunghe distanze per la corsa (2:30/km). */
+export const LONG_DISTANCE_MIN_PACE_RUN_S_PER_KM = 150;
+
+/** Passo minimo plausibile sulle lunghe distanze per la camminata (5:00/km). */
+export const LONG_DISTANCE_MIN_PACE_WALK_S_PER_KM = 300;
+
+/** Passo massimo plausibile sulle lunghe distanze (25:00/km). */
+export const LONG_DISTANCE_MAX_PACE_S_PER_KM = 1500;
+
 /** Contatto mostrato nella pagina Info e privacy. */
 export const PRIVACY_CONTACT: string | null = 'giastspam@gmail.com';
 

@@ -36,7 +36,8 @@
     <ul class="privacy-list">
       <li>
         <strong>Solo dati essenziali:</strong> salviamo esclusivamente il nickname che scegli,
-        i tempi delle sessioni, il numero di giri, la modalità (corsa o camminata) e le date.
+        i tempi delle sessioni, il numero di giri, eventuali tempi autodichiarati sulle lunghe
+        distanze (5–42,2 km), la modalità (corsa o camminata) e le date.
         Nessuna email, nessun numero di telefono, nessun dato anagrafico.
       </li>
       <li>

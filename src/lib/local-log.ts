@@ -313,6 +313,16 @@ export function upsertLocalActivity(entry: LocalActivityEntry): LocalActivityEnt
 }
 
 /**
+ * Rimuove un'attività dal registro locale per ID (es. quando l'utente elimina una prestazione manuale).
+ */
+export function removeLocalActivity(activityId: string): LocalActivityEntry[] {
+  const existing = getLocalActivities();
+  const next = existing.filter((item) => item.id !== activityId);
+  if (next.length === existing.length) return existing;
+  return saveActivities(next);
+}
+
+/**
  * Unisce le sessioni restituite dal server (`get_my_stats`) nel registro locale
  * senza mai perdere le sessioni più vecchie né sovrascrivere il micro-diario locale.
  */

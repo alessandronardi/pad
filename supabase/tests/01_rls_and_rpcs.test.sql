@@ -6,11 +6,12 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
--- 16 (anon CRUD blocked on 4 tables) + 6 (track/create/dups/url/profanity)
+-- 24 (anon CRUD blocked on 6 tables) + 6 (track/create/dups/url/profanity)
 -- + 1 (auto-abandon) + 1 (flagged) + 1 (unverified) + 1 (clamp)
 -- + 5 (QR invalid/missing start & finish, countdown future start & premature finish, 45s scan delay valid)
--- + 1 (month/rank>50) + 2 (public_counters) + 1 (report_session) + 2 (get_collective_stats) + 4 (delete_profile cascade) = 41
-select plan(41);
+-- + 1 (month/rank>50) + 2 (public_counters) + 1 (report_session) + 2 (get_collective_stats)
+-- + 5 (M9 manual long distances) + 4 (delete_profile cascade) = 54
+select plan(54);
 
 -- 1. Direct table access by anon must be blocked on all 4 tables (SELECT, INSERT, UPDATE, DELETE)
 set local role anon;
@@ -54,6 +55,26 @@ select throws_ok(
 );
 select throws_ok($q$update public.reports set session_id = gen_random_uuid()$q$, '42501', null, 'anon UPDATE blocked on reports');
 select throws_ok($q$delete from public.reports$q$, '42501', null, 'anon DELETE blocked on reports');
+
+select throws_ok('select count(*) from public.manual_performances', '42501', null, 'anon SELECT blocked on manual_performances');
+select throws_ok(
+  $q$insert into public.manual_performances (profile_id, track_id, mode, distance_m, duration_ms, performed_on) values (gen_random_uuid(), 'parco-1', 'run', 5000, 1500000, current_date)$q$,
+  '42501',
+  null,
+  'anon INSERT blocked on manual_performances'
+);
+select throws_ok($q$update public.manual_performances set status = 'valid'$q$, '42501', null, 'anon UPDATE blocked on manual_performances');
+select throws_ok($q$delete from public.manual_performances$q$, '42501', null, 'anon DELETE blocked on manual_performances');
+
+select throws_ok('select count(*) from public.manual_performance_reports', '42501', null, 'anon SELECT blocked on manual_performance_reports');
+select throws_ok(
+  $q$insert into public.manual_performance_reports (performance_id) values (gen_random_uuid())$q$,
+  '42501',
+  null,
+  'anon INSERT blocked on manual_performance_reports'
+);
+select throws_ok($q$update public.manual_performance_reports set performance_id = gen_random_uuid()$q$, '42501', null, 'anon UPDATE blocked on manual_performance_reports');
+select throws_ok($q$delete from public.manual_performance_reports$q$, '42501', null, 'anon DELETE blocked on manual_performance_reports');
 
 -- 2. Track lookup and profile creation checks as anon
 select is(
@@ -467,6 +488,77 @@ select throws_ok(
   'ERR_INVALID_INPUT',
   'get_collective_stats rejects invalid period'
 );
+
+-- 9c. M9 manual long distances: submit, pace plausibility, leaderboard, community auto-flag & delete
+select throws_ok(
+  $q$select public.submit_manual_distance('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 'run', 10000, 1200000, null)$q$,
+  'P0001',
+  'ERR_INVALID_PACE',
+  'submit_manual_distance rejects implausible pace (< 2:30/km for run)'
+);
+
+select throws_ok(
+  $q$select public.submit_manual_distance('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 'run', 7000, 2100000, null)$q$,
+  'P0001',
+  'ERR_INVALID_INPUT',
+  'submit_manual_distance rejects unsupported distance'
+);
+
+do $$
+declare
+  v_sub jsonb;
+  v_lb jsonb;
+  v_perf_id uuid;
+begin
+  v_sub := public.submit_manual_distance('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 'run', 10000, 2880000, null);
+  v_perf_id := (v_sub->>'id')::uuid;
+  if (v_sub->>'is_personal_record')::boolean is distinct from true then
+    raise exception 'Expected first manual 10k to be personal record, got %', v_sub;
+  end if;
+
+  v_lb := public.get_long_distance_leaderboard('parco-1', 10000, 'run', 'month', 'AAAA-BBBB-CCCC-DDDD-EEEE');
+  if jsonb_array_length(v_lb->'entries') < 1 or (v_lb->'my_entry'->>'performance_id')::uuid <> v_perf_id then
+    raise exception 'Expected submitted 10k in long-distance leaderboard, got %', v_lb;
+  end if;
+end $$;
+select pass('submit_manual_distance and get_long_distance_leaderboard return valid entry and rank');
+
+do $$
+declare
+  v_perf_id uuid;
+  v_del jsonb;
+begin
+  select id into v_perf_id
+  from public.manual_performances
+  where profile_id = public._resolve_profile('AAAA-BBBB-CCCC-DDDD-EEEE')
+  limit 1;
+
+  v_del := public.delete_manual_distance('AAAA-BBBB-CCCC-DDDD-EEEE', v_perf_id);
+  if (v_del->>'deleted')::boolean is distinct from true then
+    raise exception 'Expected delete_manual_distance to return deleted=true';
+  end if;
+end $$;
+select pass('delete_manual_distance removes owner entry');
+
+do $$
+declare
+  v_sub jsonb;
+  v_perf_id uuid;
+  v_status text;
+begin
+  v_sub := public.submit_manual_distance('AAAA-BBBB-CCCC-DDDD-EEEE', 'parco-1', 'run', 5000, 1500000, null);
+  v_perf_id := (v_sub->>'id')::uuid;
+
+  perform public.report_manual_distance(v_perf_id, null);
+  perform public.report_manual_distance(v_perf_id, null);
+  perform public.report_manual_distance(v_perf_id, null);
+
+  select status into v_status from public.manual_performances where id = v_perf_id;
+  if v_status <> 'flagged' then
+    raise exception 'Expected 3 reports to auto-flag manual performance, got %', v_status;
+  end if;
+end $$;
+select pass('report_manual_distance auto-flags entry after 3 community reports');
 
 -- 10. delete_profile cascades sessions & reports and invalidates secret
 select is(
