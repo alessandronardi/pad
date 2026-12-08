@@ -289,6 +289,82 @@ async function attachMockRpc(context: BrowserContext, db: MockDatabase) {
       });
     }
 
+    if (fn === 'get_collective_stats') {
+      const trackId = String(body.track_id ?? 'parco-1');
+      const period = body.period === 'all' ? 'all' : 'month';
+      const profileById = new Map(
+        Array.from(db.profiles.values()).map((p) => [p.id, p]),
+      );
+
+      const perProfile = new Map<
+        string,
+        {
+          profileId: string;
+          nickname: string;
+          total_laps: number;
+          total_distance_m: number;
+          sessions_count: number;
+          days: Set<string>;
+        }
+      >();
+
+      let totalLaps = 0;
+      let totalDistanceM = 0;
+      let totalSessions = 0;
+
+      for (const s of db.sessions) {
+        if (s.track_id !== trackId || s.status !== 'valid' || s.duration_ms === null) continue;
+        const distM = Math.round((s.laps_target * 290) / 10) * 10;
+        const dayKey = (s.finished_at ?? s.started_at).slice(0, 10);
+        totalLaps += s.laps_target;
+        totalDistanceM += distM;
+        totalSessions += 1;
+
+        const existing = perProfile.get(s.profile_id) ?? {
+          profileId: s.profile_id,
+          nickname: profileById.get(s.profile_id)?.nickname ?? 'Anonimo',
+          total_laps: 0,
+          total_distance_m: 0,
+          sessions_count: 0,
+          days: new Set<string>(),
+        };
+        existing.total_laps += s.laps_target;
+        existing.total_distance_m += distM;
+        existing.sessions_count += 1;
+        existing.days.add(dayKey);
+        perProfile.set(s.profile_id, existing);
+      }
+
+      const ranked = Array.from(perProfile.values())
+        .sort(
+          (a, b) =>
+            b.total_laps - a.total_laps ||
+            b.days.size - a.days.size ||
+            b.sessions_count - a.sessions_count,
+        )
+        .map((row, idx) => ({
+          rank: idx + 1,
+          nickname: row.nickname,
+          total_laps: row.total_laps,
+          total_distance_m: row.total_distance_m,
+          sessions_count: row.sessions_count,
+          active_days: row.days.size,
+          is_me: profile ? row.profileId === profile.id : false,
+        }));
+
+      return json({
+        period,
+        totals: {
+          total_laps: totalLaps,
+          total_distance_m: totalDistanceM,
+          total_sessions: totalSessions,
+          active_runners: perProfile.size,
+        },
+        entries: ranked.slice(0, 50),
+        my_entry: ranked.find((r) => r.is_me) ?? null,
+      });
+    }
+
     if (fn === 'get_my_stats') {
       if (!profile) return json({ message: 'ERR_UNAUTHORIZED' }, 401);
       const trackId = String(body.track_id ?? 'parco-1');
@@ -414,7 +490,17 @@ async function assertPrivacyAndAccessibility(
       }
     }
 
-    return { lang, h1Count, unlabeledInputs, unnamedButtons, undersizedButtons };
+    const horizontalOverflow =
+      document.documentElement.scrollWidth > window.innerWidth + 1;
+
+    return {
+      lang,
+      h1Count,
+      unlabeledInputs,
+      unnamedButtons,
+      undersizedButtons,
+      horizontalOverflow,
+    };
   });
 
   expect(audit.lang).toBe('it');
@@ -422,6 +508,7 @@ async function assertPrivacyAndAccessibility(
   expect(audit.unlabeledInputs).toEqual([]);
   expect(audit.unnamedButtons).toEqual([]);
   expect(audit.undersizedButtons).toEqual([]);
+  expect(audit.horizontalOverflow).toBe(false);
 }
 
 test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
@@ -445,6 +532,11 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
     // 1. /t/parco-1#qr=... -> immediate #qr= strip on landing & no QR token stored in localStorage
     await page.goto(`/t/parco-1#qr=${VALID_QR_TOKEN}`);
     await expect(page.getByRole('heading', { name: 'Benvenuto in pista' })).toBeVisible();
+    await expect(page.locator('header.top-bar.top-bar-onboarding')).toBeVisible();
+    await expect(page.locator('header.top-bar .brand-title')).toHaveText('PODISTI ANONIMI LORETO');
+    await expect(page.locator('header.top-bar .track-pill')).toHaveCount(0);
+    await expect(page.locator('header.top-bar').getByRole('button', { name: 'Info e privacy' })).toHaveCount(0);
+    await expect(page.locator('footer.app-footer').getByRole('button', { name: 'Info e privacy' })).toBeVisible();
     expect(await page.evaluate(() => window.location.hash)).toBe('');
     const storedContainingQr = await page.evaluate((token) => {
       const hits: string[] = [];
@@ -458,6 +550,16 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
     }, VALID_QR_TOKEN);
     expect(storedContainingQr).toEqual([]);
     await assertPrivacyAndAccessibility(page, context, disallowed);
+
+    // Open Leaderboard directly from Onboarding without registering
+    await page.getByRole('button', { name: 'Vedi classifica' }).click();
+    await expect(page.getByRole('heading', { name: 'Classifica' })).toBeVisible();
+    await expect(page.getByText('ElenaTrail')).toBeVisible();
+    await expect(page.getByText('1 giro ≈ 290 m')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Crea profilo o accedi' })).toBeVisible();
+    await assertPrivacyAndAccessibility(page, context, disallowed);
+    await page.getByRole('button', { name: 'Crea profilo o accedi' }).click();
+    await expect(page.getByRole('heading', { name: 'Benvenuto in pista' })).toBeVisible();
 
     // Reach Privacy from Onboarding & verify local-only camera copy
     await page.getByRole('button', { name: 'Info e privacy' }).first().click();
@@ -487,6 +589,9 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
 
     // 2. Home view: Corsa/Camminata + laps + countdown options + Privacy + Camera permission denied
     await expect(page.getByRole('heading', { name: 'Ciao, MarcoRun' })).toBeVisible();
+    await expect(page.locator('header.top-bar .track-pill')).toHaveCount(0);
+    await expect(page.locator('header.top-bar .brand-title')).toHaveText('PODISTI ANONIMI LORETO');
+    await expect(page.getByText('1 giro ≈ 290 m')).toBeVisible();
     await assertPrivacyAndAccessibility(page, context, disallowed);
 
     await page.getByRole('button', { name: 'Info e privacy' }).first().click();
@@ -495,7 +600,7 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
 
     await page.getByRole('button', { name: 'Camminata' }).click();
     await page.getByRole('button', { name: 'Corsa' }).click();
-    await page.getByRole('button', { name: /3 giri · 870 m/ }).click();
+    await page.getByRole('button', { name: '3 giri', exact: true }).click();
 
     // Verify 5 s, 10 s, 15 s countdown selector and persistence
     await expect(page.getByRole('button', { name: '5 s', exact: true })).toBeVisible();
@@ -778,6 +883,122 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
       (s) => s.profile_id === offlineProfile.id && s.status === 'valid',
     );
     expect(saved).toHaveLength(1);
+
+    await assertPrivacyAndAccessibility(page, context, disallowed);
+    await context.close();
+  });
+
+  test('M7 free run without QR, ghost pacer live delta, PNG postcard, and local profile log', async ({
+    browser,
+  }) => {
+    const db = createSeededDb();
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      locale: 'it-IT',
+    });
+    await attachMockRpc(context, db);
+    const page = await context.newPage();
+    const disallowed = attachNetworkAndPrivacyMonitor(page);
+
+    await page.goto('/t/parco-1');
+
+    // Create profile
+    await page.getByLabel('Scegli un nickname').fill('FreeRunner');
+    await page.getByRole('button', { name: 'Crea profilo' }).click();
+    await page.getByLabel('Ho salvato il codice').check();
+    await page.getByRole('button', { name: 'Continua' }).click();
+    await expect(page.getByRole('heading', { name: 'Ciao, FreeRunner' })).toBeVisible();
+
+    const serverSessionsBefore = db.sessions.length;
+
+    // Configure optional ghost pacer (Passo target)
+    await page.getByRole('button', { name: /Lepre virtuale/ }).click();
+    await page.getByRole('button', { name: 'Passo', exact: true }).click();
+    await expect(page.getByText(/Passaggio atteso:/)).toBeVisible();
+
+    // Start free run in 1 tap (no QR, no countdown)
+    await page.getByRole('button', { name: 'Allenamento libero (senza QR)' }).click();
+    await expect(page.getByText(/Allenamento libero · Corsa · Solo locale/)).toBeVisible();
+    await expect(page.getByText(/Lepre · Passo/)).toBeVisible();
+
+    // Record 1 lap split and verify pacer delta appears
+    await page.waitForTimeout(250);
+    await page.getByRole('button', { name: /GIRO \+1 \(0\)/ }).click();
+    await expect(page.getByText(/Ultimo giro \(G1\):/)).toBeVisible();
+    await expect(page.getByText(/G1:/)).toBeVisible();
+
+    // STOP immediately finishes locally without opening QR scanner
+    await page.getByRole('button', { name: 'STOP', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Allenamento libero' })).toBeVisible();
+    await expect(page.getByText(/Salvato solo in locale:/)).toBeVisible();
+
+    // Server DB must NOT have been touched by free run
+    expect(db.sessions.length).toBe(serverSessionsBefore);
+
+    // Generate PNG postcard (triggers download in headless browser)
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Cartolina PNG' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/^pal-montereale-\d{8}\.png$/);
+    await expect(page.getByRole('button', { name: 'PNG salvato' })).toBeVisible();
+
+    // Open Profile and verify free run appears in local activity history with "Libero" badge
+    await page.getByRole('button', { name: 'Nuova corsa' }).click();
+    await page.getByRole('button', { name: 'Profilo' }).click();
+    await expect(page.locator('.session-item')).toHaveCount(1);
+    await expect(page.locator('.session-item').first().getByText('Libero')).toBeVisible();
+
+    await assertPrivacyAndAccessibility(page, context, disallowed);
+    await context.close();
+  });
+
+  test('M8 park collective counter banner in Home and Costanza e Volume leaderboard tab', async ({
+    browser,
+  }) => {
+    const db = createSeededDb();
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+      locale: 'it-IT',
+    });
+    await attachMockRpc(context, db);
+    const page = await context.newPage();
+    const disallowed = attachNetworkAndPrivacyMonitor(page);
+
+    await page.goto('/t/parco-1');
+
+    // Create profile
+    await page.getByLabel('Scegli un nickname').fill('ParkTeam');
+    await page.getByRole('button', { name: 'Crea profilo' }).click();
+    await page.getByLabel('Ho salvato il codice').check();
+    await page.getByRole('button', { name: 'Continua' }).click();
+
+    // Home shows the monthly collective park counter strip from seeded valid sessions
+    const parkStrip = page.getByRole('button', { name: /Contatore del parco questo mese/ });
+    await expect(parkStrip).toBeVisible();
+    await expect(parkStrip).toContainText(/Il Parco questo mese/);
+
+    // Clicking the strip opens LeaderboardView directly on "Costanza e Volume"
+    await parkStrip.click();
+    await expect(page.getByRole('heading', { name: 'Contatore del Parco' })).toBeVisible();
+    await expect(page.getByText(/Obiettivo del parco/)).toBeVisible();
+
+    // Seeded runners appear ranked by laps with active days & sessions
+    const list = page.getByRole('list', { name: 'Classifica costanza e volume' });
+    await expect(list).toBeVisible();
+    await expect(list.locator('.lb-row').first()).toContainText(/giri/);
+    await expect(list.locator('.lb-row').first()).toContainText(/giorn/);
+
+    // Switch period to "Sempre" and verify banner updates
+    await page.getByRole('button', { name: 'Sempre', exact: true }).click();
+    await expect(page.getByText('Da sempre')).toBeVisible();
+
+    // Switch back to "Tempi migliori" tab
+    await page.getByRole('button', { name: 'Tempi migliori' }).click();
+    await expect(page.getByRole('list', { name: 'Primi 50 in classifica' })).toBeVisible();
 
     await assertPrivacyAndAccessibility(page, context, disallowed);
     await context.close();

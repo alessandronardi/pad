@@ -5,6 +5,7 @@
   import QrScannerModal from '../components/QrScannerModal.svelte';
   import StopConfirmButton from '../components/StopConfirmButton.svelte';
   import { equivalentDistanceM, formatDistance, formatDuration } from '../lib/pace';
+  import { computePacerStatus, formatPacerDelta } from '../lib/pacer';
   import { vibrateFeedback } from '../lib/qr-scanner';
   import { discardSession, finishSession, RpcError } from '../lib/rpc';
   import type { StoredProfile } from '../lib/storage';
@@ -18,9 +19,11 @@
     getElapsedMs,
     getStopValidationRemainingMs,
     getTimerState,
+    isFreeTimer,
     isInCountdown,
     recordLapSplit,
     requestStop,
+    summarizeFreeRun,
     type ActiveTimerState,
   } from '../lib/timer';
   import { createWakeLock } from '../lib/wake-lock';
@@ -31,6 +34,7 @@
         kind: 'synced';
         mode: SessionMode;
         lapsTarget: number;
+        splitsMs: number[] | null;
         result: FinishSessionResult;
       }
     | {
@@ -39,6 +43,14 @@
         lapsTarget: number;
         sessionId: string;
         clientDurationMs: number;
+        splitsMs: number[] | null;
+      }
+    | {
+        kind: 'free';
+        mode: SessionMode;
+        lapsTarget: number;
+        sessionId: string;
+        durationMs: number;
         splitsMs: number[] | null;
       };
 
@@ -73,8 +85,9 @@
       : 0,
   );
 
+  const isFreeRun = $derived(isFreeTimer(timerState));
   const elapsedMs = $derived(getElapsedMs(timerState, nowMs));
-  const isPendingStop = $derived(timerState.pendingStopAtClientMs !== null);
+  const isPendingStop = $derived(!isFreeRun && timerState.pendingStopAtClientMs !== null);
   const stopRemainingMs = $derived(
     getStopValidationRemainingMs(timerState, STOP_QR_WINDOW_MS, nowMs),
   );
@@ -85,7 +98,34 @@
     equivalentDistanceM(timerState.lapsTarget, trackInfo.lap_length_m),
   );
   const currentLap = $derived(
-    Math.min(timerState.splitsMs.length + 1, timerState.lapsTarget),
+    isFreeRun
+      ? timerState.splitsMs.length + 1
+      : Math.min(timerState.splitsMs.length + 1, timerState.lapsTarget),
+  );
+  const freeCompletedLaps = $derived(timerState.splitsMs.length);
+  const freeEstimatedDistanceM = $derived(
+    equivalentDistanceM(Math.max(1, freeCompletedLaps), trackInfo.lap_length_m),
+  );
+  const lastLapDurationMs = $derived.by(() => {
+    const splits = timerState.splitsMs;
+    if (splits.length === 0) return null;
+    if (splits.length === 1) return splits[0];
+    return splits[splits.length - 1] - splits[splits.length - 2];
+  });
+  const averageCompletedLapMs = $derived.by(() => {
+    const splits = timerState.splitsMs;
+    if (splits.length === 0) return null;
+    return Math.round(splits[splits.length - 1] / splits.length);
+  });
+  const pacerStatus = $derived(
+    timerState.pacer
+      ? computePacerStatus(
+          timerState.pacer,
+          elapsedMs,
+          timerState.splitsMs,
+          isFreeRun ? null : timerState.lapsTarget,
+        )
+      : null,
   );
 
   async function finalizeSession(qrToken: string) {
@@ -110,6 +150,7 @@
         kind: 'synced',
         mode: latest.mode,
         lapsTarget: latest.lapsTarget,
+        splitsMs,
         result,
       });
     } catch (err) {
@@ -184,6 +225,23 @@
   }
 
   function handleRequestStop() {
+    if (isFreeRun) {
+      if (saving) return;
+      saving = true;
+      vibrateFeedback([90, 40, 90]);
+      const latest = getTimerState() ?? timerState;
+      const summary = summarizeFreeRun(latest, Date.now());
+      clearTimer();
+      onFinished({
+        kind: 'free',
+        mode: latest.mode,
+        lapsTarget: summary.laps,
+        sessionId: latest.sessionId,
+        durationMs: summary.durationMs,
+        splitsMs: summary.splitsMs,
+      });
+      return;
+    }
     stopExpiredNotice = false;
     errorMsg = null;
     const updated = requestStop(Date.now());
@@ -213,10 +271,12 @@
     if (saving) return;
     saving = true;
     try {
-      await discardSession({
-        secret: profile.secret,
-        session_id: timerState.sessionId,
-      });
+      if (!isFreeRun) {
+        await discardSession({
+          secret: profile.secret,
+          session_id: timerState.sessionId,
+        });
+      }
     } catch {
       // Anche offline consentiamo di abbandonare localmente la sessione in corso
     } finally {
@@ -256,13 +316,17 @@
 </script>
 
 <section class="view-main" aria-labelledby="timer-title">
-  <div class="row-between">
+  <div class="row-between-wrap">
     <h1 id="timer-title" class="sr-only">Cronometro sessione</h1>
     <span class="badge badge-accent">
       <Icon name={timerState.mode === 'run' ? 'run' : 'walk'} size={15} />
       <span>
-        {timerState.mode === 'run' ? 'Corsa' : 'Camminata'} · {timerState.lapsTarget}{' '}
-        {timerState.lapsTarget === 1 ? 'giro' : 'giri'} · {formatDistance(targetDistanceM)}
+        {#if isFreeRun}
+          Allenamento libero · {timerState.mode === 'run' ? 'Corsa' : 'Camminata'} · Solo locale
+        {:else}
+          {timerState.mode === 'run' ? 'Corsa' : 'Camminata'} · {timerState.lapsTarget}{' '}
+          {timerState.lapsTarget === 1 ? 'giro' : 'giri'} · {formatDistance(targetDistanceM)}
+        {/if}
       </span>
     </span>
     {#if wakeSupported}
@@ -281,7 +345,7 @@
 
   {#if inCountdown}
     <div class="card timer-card countdown-card" role="status" aria-live="polite">
-      <div class="row-between">
+      <div class="row-between-wrap">
         <span class="badge badge-warn countdown-badge">
           PREPARATI ALLA PARTENZA
         </span>
@@ -319,35 +383,100 @@
       <div class="row-between">
         <span class="live-badge">
           <span class="live-dot" aria-hidden="true"></span>
-          <span>LIVE</span>
+          <span>{isFreeRun ? 'LIBERO' : 'LIVE'}</span>
         </span>
         <p class="timer-sub tabular" style="margin:0;">
-          Giro {currentLap} di {timerState.lapsTarget}
+          {#if isFreeRun}
+            Giro {currentLap} in corso
+          {:else}
+            Giro {currentLap} di {timerState.lapsTarget}
+          {/if}
         </p>
       </div>
 
-      <div class="lap-stepper" aria-hidden="true">
-        {#each Array.from({ length: timerState.lapsTarget }, (_, idx) => idx) as idx}
-          <span
-            class="lap-seg {idx < timerState.splitsMs.length
-              ? 'is-done'
-              : idx === currentLap - 1
-                ? 'is-current'
-                : ''}"
-          ></span>
-        {/each}
-      </div>
+      {#if !isFreeRun}
+        <div class="lap-stepper" aria-hidden="true">
+          {#each Array.from({ length: timerState.lapsTarget }, (_, idx) => idx) as idx}
+            <span
+              class="lap-seg {idx < timerState.splitsMs.length
+                ? 'is-done'
+                : idx === currentLap - 1
+                  ? 'is-current'
+                  : ''}"
+            ></span>
+          {/each}
+        </div>
+      {/if}
 
       <div class="timer-display tabular" aria-live="off">
         {formatDuration(elapsedMs)}
       </div>
 
+      {#if isFreeRun}
+        <div class="free-stats-grid tabular">
+          <div class="free-stat-cell">
+            <span class="free-stat-label">Giri segnati</span>
+            <strong class="free-stat-val">{freeCompletedLaps}</strong>
+          </div>
+          <div class="free-stat-cell">
+            <span class="free-stat-label">Distanza st.</span>
+            <strong class="free-stat-val">
+              {freeCompletedLaps > 0 ? formatDistance(freeEstimatedDistanceM) : `~${trackInfo.lap_length_m} m`}
+            </strong>
+          </div>
+          <div class="free-stat-cell">
+            <span class="free-stat-label">Media giro</span>
+            <strong class="free-stat-val">
+              {averageCompletedLapMs !== null ? formatDuration(averageCompletedLapMs, true) : '—'}
+            </strong>
+          </div>
+        </div>
+      {/if}
+
+      {#if timerState.pacer && pacerStatus}
+        <div class="pacer-box" aria-live="polite">
+          <div class="row-between-wrap">
+            <span class="pacer-label">
+              <Icon name="bolt" size={15} />
+              <span>Lepre · {timerState.pacer.label}</span>
+            </span>
+            {#if pacerStatus.lastSplitDeltaMs !== null}
+              <span
+                class="pacer-delta tabular"
+                class:is-ahead={pacerStatus.lastSplitDeltaMs <= 0}
+                class:is-behind={pacerStatus.lastSplitDeltaMs > 0}
+              >
+                G{pacerStatus.lastSplitLapCount}: {formatPacerDelta(pacerStatus.lastSplitDeltaMs)}
+                {pacerStatus.lastSplitDeltaMs <= 0 ? 'anticipo' : 'ritardo'}
+              </span>
+            {:else}
+              <span class="pacer-target tabular">
+                G{currentLap} entro {formatDuration(pacerStatus.currentLapTargetCumulativeMs)}
+              </span>
+            {/if}
+          </div>
+          {#if pacerStatus.virtualProgressPct !== null}
+            <div class="pacer-track" aria-hidden="true">
+              <div
+                class="pacer-track-fill"
+                style="width: {pacerStatus.virtualProgressPct}%"
+              ></div>
+            </div>
+          {/if}
+        </div>
+      {/if}
+
       {#if timerState.splitsMs.length > 0}
         <div class="split-pill tabular">
-          Ultimo intertempo ({timerState.splitsMs.length}):{' '}
-          <strong>
-            {formatDuration(timerState.splitsMs[timerState.splitsMs.length - 1], true)}
-          </strong>
+          {#if isFreeRun && lastLapDurationMs !== null}
+            Ultimo giro (G{timerState.splitsMs.length}):{' '}
+            <strong>{formatDuration(lastLapDurationMs, true)}</strong>
+          {:else}
+            Ultimo intertempo ({timerState.splitsMs.length}):{' '}
+            <strong>
+              {formatDuration(timerState.splitsMs[timerState.splitsMs.length - 1], true)}
+            </strong>
+          {/if}
         </div>
       {/if}
     </div>
@@ -371,7 +500,7 @@
     {/if}
 
     <div class="thumb-zone">
-      {#if timerState.lapsTarget > 1}
+      {#if isFreeRun || timerState.lapsTarget > 1}
         <button
           type="button"
           class="btn btn-outline btn-block"
@@ -380,9 +509,13 @@
         >
           <Icon name="lap" size={20} />
           <span>
-            {canSplit
-              ? `GIRO (${timerState.splitsMs.length})`
-              : 'Ultimo giro — usa STOP al traguardo'}
+            {#if isFreeRun}
+              GIRO +1 ({timerState.splitsMs.length})
+            {:else if canSplit}
+              GIRO ({timerState.splitsMs.length})
+            {:else}
+              Ultimo giro — usa STOP al traguardo
+            {/if}
           </span>
         </button>
       {/if}
@@ -456,5 +589,93 @@
     background: var(--bg-elevated);
     border-radius: var(--radius-sm);
     padding: 0.5rem 0.75rem;
+  }
+
+  .free-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .free-stat-cell {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.5rem 0.4rem;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+  }
+
+  .free-stat-label {
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+  }
+
+  .free-stat-val {
+    font-size: 0.95rem;
+    font-weight: 900;
+    color: var(--text);
+  }
+
+  .pacer-box {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.6rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .pacer-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: var(--text-muted);
+  }
+
+  .pacer-target {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--text);
+  }
+
+  .pacer-delta {
+    font-size: 0.82rem;
+    font-weight: 900;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+  }
+
+  .pacer-delta.is-ahead {
+    background: var(--go-soft);
+    color: var(--go);
+  }
+
+  .pacer-delta.is-behind {
+    background: var(--warn-bg);
+    color: var(--warn-text);
+  }
+
+  .pacer-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+  }
+
+  .pacer-track-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--accent-vivid);
+    transition: width 0.25s linear;
   }
 </style>

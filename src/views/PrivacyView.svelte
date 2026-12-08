@@ -12,7 +12,7 @@
 </script>
 
 <section class="view-main" aria-labelledby="privacy-title">
-  <div class="row-between">
+  <div class="row-between-wrap">
     <div class="privacy-title-row">
       <Icon name="shield" size={22} />
       <h1 id="privacy-title">Info e privacy</h1>

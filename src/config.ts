@@ -36,6 +36,9 @@ export const MAX_PACE_S_PER_KM = 1500;
 /** Durata massima di una sessione attiva in minuti. */
 export const MAX_SESSION_MIN = 120;
 
+/** Obiettivo collettivo mensile del parco in giri validi (es. 1000 giri ≈ 290 km). */
+export const MONTHLY_COLLECTIVE_GOAL_LAPS = 1000;
+
 /** Contatto mostrato nella pagina Info e privacy. */
 export const PRIVACY_CONTACT: string | null = 'giastspam@gmail.com';
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_COUNTDOWN_S, STOP_QR_WINDOW_MS } from '../../src/config';
+import { createPacePacer } from '../../src/lib/pacer';
 import { getStoredCountdownSec, saveStoredCountdownSec } from '../../src/lib/storage';
 import {
   canRecordLapSplit,
@@ -10,10 +11,13 @@ import {
   getElapsedMs,
   getStopValidationRemainingMs,
   getTimerState,
+  isFreeTimer,
   isInCountdown,
   recordLapSplit,
   requestStop,
+  startFreeTimer,
   startTimer,
+  summarizeFreeRun,
 } from '../../src/lib/timer';
 
 function createMemoryStorage(): Storage {
@@ -205,5 +209,43 @@ describe('timer engine', () => {
 
     localStorage.setItem('pal_v1_countdown_sec', JSON.stringify(99));
     expect(getStoredCountdownSec()).toBe(DEFAULT_COUNTDOWN_S);
+  });
+
+  it('starts a free run without countdown, persists pacer, allows open lap splits, and summarizes laps cleanly', () => {
+    const startMs = 1_700_000_000_000;
+    const pacer = createPacePacer(300, 290, null);
+    const freeState = startFreeTimer('parco-1', 'run', startMs, pacer);
+
+    expect(isFreeTimer(freeState)).toBe(true);
+    expect(isInCountdown(freeState, startMs)).toBe(false);
+    expect(canRecordLapSplit(freeState, startMs + 10_000)).toBe(true);
+
+    // Reload from localStorage preserves kind and pacer
+    const reloaded = getTimerState();
+    expect(reloaded?.kind).toBe('free');
+    expect(reloaded?.pacer?.lapMs).toBe(87_000);
+
+    // 0 splits -> 1 lap
+    expect(summarizeFreeRun(freeState, startMs + 92_000)).toEqual({
+      laps: 1,
+      durationMs: 92_000,
+      splitsMs: null,
+    });
+
+    // Record 2 splits -> if stopped >= 5s after last split, counts 3 laps with 2 splits
+    recordLapSplit(startMs + 85_000);
+    const s2 = recordLapSplit(startMs + 172_000)!.state;
+    expect(summarizeFreeRun(s2, startMs + 258_000)).toEqual({
+      laps: 3,
+      durationMs: 258_000,
+      splitsMs: [85_000, 172_000],
+    });
+
+    // If stopped immediately (< 5s) after pressing GIRO +1 -> avoids phantom extra lap
+    expect(summarizeFreeRun(s2, startMs + 174_000)).toEqual({
+      laps: 2,
+      durationMs: 172_000,
+      splitsMs: [85_000],
+    });
   });
 });

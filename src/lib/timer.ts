@@ -5,6 +5,7 @@
 
 import { STOP_QR_WINDOW_MS } from '../config';
 import type { SessionMode } from '../types/rpc';
+import type { PacerConfig } from './pacer';
 import {
   clearStoredTimerState,
   getStoredTimerState,
@@ -13,6 +14,9 @@ import {
 } from './storage';
 
 export type { ActiveTimerState };
+
+const MAX_FREE_RUN_SPLITS = 200;
+const FREE_RUN_TRAILING_LAP_THRESHOLD_MS = 5000;
 
 export interface LapSplitResult {
   state: ActiveTimerState;
@@ -30,6 +34,7 @@ export function startTimer(
   lapsTarget: number,
   startedAtClientMs: number = Date.now(),
   countdownSec?: number,
+  pacer?: PacerConfig,
 ): ActiveTimerState {
   const state: ActiveTimerState = {
     sessionId,
@@ -39,10 +44,85 @@ export function startTimer(
     startedAtClientMs,
     splitsMs: [],
     pendingStopAtClientMs: null,
+    kind: 'qr',
     ...(countdownSec !== undefined ? { countdownSec } : {}),
+    ...(pacer ? { pacer } : {}),
   };
   saveStoredTimerState(state);
   return state;
+}
+
+/**
+ * Avvia un allenamento libero locale (1-tap senza QR né conto alla rovescia).
+ */
+export function startFreeTimer(
+  trackId: string,
+  mode: SessionMode,
+  startedAtClientMs: number = Date.now(),
+  pacer?: PacerConfig,
+): ActiveTimerState {
+  const randomPart = Math.random().toString(36).slice(2, 8);
+  const state: ActiveTimerState = {
+    sessionId: `free_${Math.round(startedAtClientMs)}_${randomPart}`,
+    trackId,
+    mode,
+    lapsTarget: 0,
+    startedAtClientMs,
+    splitsMs: [],
+    pendingStopAtClientMs: null,
+    countdownSec: 0,
+    kind: 'free',
+    ...(pacer ? { pacer } : {}),
+  };
+  saveStoredTimerState(state);
+  return state;
+}
+
+/**
+ * Indica se la sessione cronometro attiva è un allenamento libero locale.
+ */
+export function isFreeTimer(state: ActiveTimerState): boolean {
+  return state.kind === 'free';
+}
+
+/**
+ * Calcola giri completati, durata finale e intertempi coerenti con `analyzeLapSplits`
+ * al termine di un allenamento libero.
+ */
+export function summarizeFreeRun(
+  state: ActiveTimerState,
+  now: number = Date.now(),
+): { laps: number; durationMs: number; splitsMs: number[] | null } {
+  const elapsedMs = Math.max(1000, getElapsedMs(state, now));
+  const splits = state.splitsMs.filter((ms) => Number.isFinite(ms) && ms > 0 && ms <= elapsedMs);
+
+  if (splits.length === 0) {
+    return {
+      laps: 1,
+      durationMs: elapsedMs,
+      splitsMs: null,
+    };
+  }
+
+  const lastSplit = splits[splits.length - 1];
+  const trailingMs = elapsedMs - lastSplit;
+
+  // Se l'utente ha premuto GIRO (+1) e subito dopo STOP (< 5 s), non aggiungiamo un giro fantasma.
+  if (trailingMs < FREE_RUN_TRAILING_LAP_THRESHOLD_MS) {
+    const laps = splits.length;
+    const trimmedSplits = splits.slice(0, -1);
+    return {
+      laps,
+      durationMs: Math.max(1000, lastSplit),
+      splitsMs: trimmedSplits.length > 0 ? trimmedSplits : null,
+    };
+  }
+
+  return {
+    laps: splits.length + 1,
+    durationMs: elapsedMs,
+    splitsMs: splits,
+  };
 }
 
 /**
@@ -80,12 +160,13 @@ export function getCountdownRemainingMs(state: ActiveTimerState, now: number = D
  * Bloccato durante il countdown, con stop congelato, per sessioni da 1 giro o sull'ultimo giro.
  */
 export function canRecordLapSplit(state: ActiveTimerState, now: number = Date.now()): boolean {
-  return (
-    !isInCountdown(state, now) &&
-    state.pendingStopAtClientMs === null &&
-    state.lapsTarget > 1 &&
-    state.splitsMs.length < state.lapsTarget - 1
-  );
+  if (isInCountdown(state, now) || state.pendingStopAtClientMs !== null) {
+    return false;
+  }
+  if (isFreeTimer(state)) {
+    return state.splitsMs.length < MAX_FREE_RUN_SPLITS;
+  }
+  return state.lapsTarget > 1 && state.splitsMs.length < state.lapsTarget - 1;
 }
 
 /**

@@ -159,6 +159,36 @@ export interface PublicCountersResult {
   active_nicknames_30d: number;
 }
 
+export interface GetCollectiveStatsParams {
+  track_id: string;
+  period: LeaderboardPeriod;
+  secret?: string | null;
+}
+
+export interface CollectiveTotals {
+  total_laps: number;
+  total_distance_m: number;
+  total_sessions: number;
+  active_runners: number;
+}
+
+export interface CollectiveLeaderboardRow {
+  rank: number;
+  nickname: string;
+  total_laps: number;
+  total_distance_m: number;
+  sessions_count: number;
+  active_days: number;
+  is_me: boolean;
+}
+
+export interface CollectiveStatsResult {
+  period: LeaderboardPeriod;
+  totals: CollectiveTotals;
+  entries: CollectiveLeaderboardRow[];
+  my_entry: CollectiveLeaderboardRow | null;
+}
+
 /** Mappa completa delle 10 RPC disponibili su /rest/v1/rpc/<nome>. */
 export interface RpcContract {
   get_track: {
@@ -200,6 +230,10 @@ export interface RpcContract {
   public_counters: {
     params: Record<string, never>;
     result: PublicCountersResult;
+  };
+  get_collective_stats: {
+    params: GetCollectiveStatsParams;
+    result: CollectiveStatsResult;
   };
 }
 

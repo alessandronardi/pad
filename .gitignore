@@ -4,6 +4,8 @@ dist-qr/
 .env*
 !.env.example
 .supabase/
+supabase/.temp/
+supabase/.branches/
 playwright-report/
 test-results/
 tdd.md

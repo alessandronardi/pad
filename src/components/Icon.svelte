@@ -23,7 +23,14 @@
     | 'alert'
     | 'trash'
     | 'qr'
-    | 'camera';
+    | 'camera'
+    | 'calendar'
+    | 'target'
+    | 'download'
+    | 'upload'
+    | 'edit'
+    | 'image'
+    | 'users';
 </script>
 
 <script lang="ts">
@@ -136,6 +143,35 @@
   {:else if name === 'camera'}
     <path d="M3.5 8.5A2 2 0 0 1 5.5 6.5h2.2l1.4-2h5.8l1.4 2h2.2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9Z" />
     <circle cx="12" cy="13" r="3.5" />
+  {:else if name === 'calendar'}
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+    <line x1="8" y1="3" x2="8" y2="7" />
+    <line x1="16" y1="3" x2="16" y2="7" />
+    <line x1="3.5" y1="10" x2="20.5" y2="10" />
+  {:else if name === 'target'}
+    <circle cx="12" cy="12" r="8.5" />
+    <circle cx="12" cy="12" r="4.5" />
+    <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+  {:else if name === 'download'}
+    <path d="M12 4v11" />
+    <path d="M7.5 11.5 12 16l4.5-4.5" />
+    <path d="M4.5 17.5v2a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2" />
+  {:else if name === 'upload'}
+    <path d="M12 16V5" />
+    <path d="M7.5 9.5 12 5l4.5 4.5" />
+    <path d="M4.5 17.5v2a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-2" />
+  {:else if name === 'edit'}
+    <path d="M4 20h4l10.5-10.5a2 2 0 0 0-2.8-2.8L5.2 17.2 4 20Z" />
+  {:else if name === 'image'}
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="m20.5 15.5-4.5-4.5-6 6" />
+    <path d="m11.5 15.5-2.5-2.5-5.5 5.5" />
+  {:else if name === 'users'}
+    <circle cx="9" cy="8.5" r="3.2" />
+    <path d="M3 19.5a6 6 0 0 1 12 0" />
+    <circle cx="16.5" cy="9.5" r="2.5" />
+    <path d="M15.5 19.5h5.5a4.5 4.5 0 0 0-4.5-4.5" />
   {/if}
 </svg>
 

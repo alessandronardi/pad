@@ -135,6 +135,7 @@ body {
   color: var(--text);
   line-height: 1.45;
   font-size: 1rem;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -142,19 +143,25 @@ body {
   min-height: 100dvh;
   max-width: 520px;
   margin: 0 auto;
-  padding: max(0.75rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  padding: max(0.75rem, env(safe-area-inset-top)) 1rem max(0.85rem, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: 0.85rem;
 }
 
 .top-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: var(--space-sm);
-  padding-bottom: 0.65rem;
+  padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--border);
+}
+
+.top-bar-onboarding {
+  justify-content: center;
+  padding-top: 0.25rem;
+  padding-bottom: 0.85rem;
 }
 
 .brand-mark {
@@ -171,30 +178,55 @@ body {
 }
 
 .brand-mark-logo {
+  width: auto;
+  height: auto;
+  border-radius: 0;
   background-color: transparent;
   box-shadow: none;
 }
 
+.brand-mark-logo svg {
+  display: block;
+}
+
 .brand-block {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.75rem;
   min-width: 0;
+  width: 100%;
+}
+
+.top-bar-onboarding .brand-block {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.55rem;
 }
 
 .brand-kicker {
-  font-size: 0.7rem;
+  font-size: 0.74rem;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .brand-title {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: clamp(1.12rem, 4.7vw, 1.38rem);
   font-weight: 900;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
+  letter-spacing: 0.015em;
+  text-transform: uppercase;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.top-bar-onboarding .brand-title {
+  font-size: clamp(1.25rem, 5.4vw, 1.55rem);
+  letter-spacing: 0.02em;
 }
 
 .track-pill {
@@ -230,11 +262,11 @@ body {
 
 .app-footer {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  padding-top: var(--space-sm);
+  gap: 0.25rem;
+  padding-top: var(--space-xs);
   border-top: 1px solid var(--border);
   font-size: 0.8rem;
   font-weight: 600;
@@ -506,6 +538,20 @@ select {
   color: var(--text-muted);
 }
 
+.field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
+}
+
+.field-label-hint {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
 .field-hint {
   font-size: 0.875rem;
   color: var(--text-muted);
@@ -621,6 +667,12 @@ select {
   gap: 0.55rem;
 }
 
+.chip-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
 .chip,
 .bib-chip {
   position: relative;
@@ -651,6 +703,20 @@ select {
   border-color: var(--accent);
   background-color: var(--accent-soft);
   box-shadow: inset 4px 0 0 var(--accent-vivid);
+}
+
+.chip.lap-chip {
+  align-items: center;
+  text-align: center;
+  min-height: 50px;
+  padding: 0.55rem 0.5rem;
+}
+
+.chip.lap-chip[aria-pressed='true'] {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  box-shadow: var(--shadow-sm);
 }
 
 .chip-title {
@@ -808,6 +874,14 @@ select {
   gap: 0.5rem;
 }
 
+.row-between-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .row-wrap {
   display: flex;
   flex-wrap: wrap;
@@ -859,6 +933,7 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 0.6rem;
   padding: 0.65rem 0.75rem;
   border-radius: var(--radius-sm);

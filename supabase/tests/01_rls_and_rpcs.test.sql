@@ -9,8 +9,8 @@ create extension if not exists pgtap with schema extensions;
 -- 16 (anon CRUD blocked on 4 tables) + 6 (track/create/dups/url/profanity)
 -- + 1 (auto-abandon) + 1 (flagged) + 1 (unverified) + 1 (clamp)
 -- + 5 (QR invalid/missing start & finish, countdown future start & premature finish, 45s scan delay valid)
--- + 1 (month/rank>50) + 2 (public_counters) + 1 (report_session) + 4 (delete_profile cascade) = 39
-select plan(39);
+-- + 1 (month/rank>50) + 2 (public_counters) + 1 (report_session) + 2 (get_collective_stats) + 4 (delete_profile cascade) = 41
+select plan(41);
 
 -- 1. Direct table access by anon must be blocked on all 4 tables (SELECT, INSERT, UPDATE, DELETE)
 set local role anon;
@@ -433,6 +433,40 @@ begin
   end;
 end $$;
 select pass('report_session duplicate guard and authenticated/anonymous rate limits enforced');
+
+-- 9b. get_collective_stats aggregates only valid sessions and ranks by laps & active days
+do $$
+declare
+  v_month jsonb;
+  v_all jsonb;
+begin
+  v_month := public.get_collective_stats('parco-1', 'month', 'AAAA-BBBB-CCCC-DDDD-EEEE');
+  if coalesce((v_month->'totals'->>'total_laps')::int, 0) < 1 then
+    raise exception 'Expected positive collective total_laps in month, got %', v_month;
+  end if;
+  if coalesce((v_month->'totals'->>'active_runners')::int, 0) < 1 then
+    raise exception 'Expected positive active_runners in month, got %', v_month;
+  end if;
+  if jsonb_array_length(v_month->'entries') > 50 then
+    raise exception 'Expected collective entries capped at 50';
+  end if;
+  if (v_month->'my_entry'->>'is_me')::boolean is distinct from true then
+    raise exception 'Expected my_entry with is_me=true for RunnerAlpha, got %', v_month->'my_entry';
+  end if;
+
+  v_all := public.get_collective_stats('parco-1', 'all', null);
+  if (v_all->'totals'->>'total_laps')::int < (v_month->'totals'->>'total_laps')::int then
+    raise exception 'Expected all-time total_laps >= month total_laps';
+  end if;
+end $$;
+select pass('get_collective_stats computes totals, top-50 volume ranking, and my_entry');
+
+select throws_ok(
+  $q$select public.get_collective_stats('parco-1', 'invalid_period', null)$q$,
+  'P0001',
+  'ERR_INVALID_INPUT',
+  'get_collective_stats rejects invalid period'
+);
 
 -- 10. delete_profile cascades sessions & reports and invalidates secret
 select is(

@@ -9,6 +9,7 @@ import type {
   DeleteProfileParams,
   DiscardSessionParams,
   FinishSessionParams,
+  GetCollectiveStatsParams,
   GetLeaderboardParams,
   GetMyStatsParams,
   GetTrackParams,
@@ -199,3 +200,5 @@ export const getMyStats = (params: GetMyStatsParams) => callRpc('get_my_stats', 
 export const deleteProfile = (params: DeleteProfileParams) => callRpc('delete_profile', params);
 export const reportSession = (params: ReportSessionParams) => callRpc('report_session', params);
 export const publicCounters = () => callRpc('public_counters', {});
+export const getCollectiveStats = (params: GetCollectiveStatsParams) =>
+  callRpc('get_collective_stats', params);

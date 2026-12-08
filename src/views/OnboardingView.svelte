@@ -8,9 +8,10 @@
   interface Props {
     trackId: string;
     onComplete: (profile: StoredProfile) => void;
+    onOpenLeaderboard: () => void;
   }
 
-  let { trackId, onComplete }: Props = $props();
+  let { trackId, onComplete, onOpenLeaderboard }: Props = $props();
 
   let screenMode = $state<'create' | 'restore'>('create');
   let nickname = $state('');
@@ -190,6 +191,16 @@
 
         <button
           type="button"
+          class="btn btn-outline btn-block"
+          disabled={loading}
+          onclick={onOpenLeaderboard}
+        >
+          <Icon name="podium" size={20} />
+          <span>Vedi classifica</span>
+        </button>
+
+        <button
+          type="button"
           class="btn btn-ghost btn-block"
           disabled={loading}
           onclick={() => {
@@ -237,6 +248,16 @@
 
         <button
           type="button"
+          class="btn btn-outline btn-block"
+          disabled={loading}
+          onclick={onOpenLeaderboard}
+        >
+          <Icon name="podium" size={20} />
+          <span>Vedi classifica</span>
+        </button>
+
+        <button
+          type="button"
           class="btn btn-ghost btn-block"
           disabled={loading}
           onclick={() => {
@@ -275,7 +296,12 @@
 
   .feature-list li {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.5rem;
+  }
+
+  .feature-list li :global(.icon) {
+    color: var(--accent);
+    margin-top: 0.12rem;
   }
 </style>

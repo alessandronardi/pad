@@ -10,6 +10,15 @@
     TRACK_ID,
     TRACK_NAME,
   } from './config';
+  import { computeWeeklyGoalProgress } from './lib/analytics';
+  import {
+    getLocalActivities,
+    getWeeklyGoal,
+    upsertLocalActivity,
+    type LocalActivityEntry,
+    type WeeklyGoal,
+  } from './lib/local-log';
+  import { equivalentDistanceM } from './lib/pace';
   import {
     navigateTo,
     onRouteChange,
@@ -18,7 +27,7 @@
     type AppView,
     type ParsedRoute,
   } from './lib/router';
-  import { getTrack, RpcError } from './lib/rpc';
+  import { getCollectiveStats, getTrack, RpcError } from './lib/rpc';
   import {
     getCachedTrackInfo,
     getStoredCountdownSec,
@@ -33,11 +42,11 @@
     onSyncQueueStatus,
   } from './lib/sync-queue';
   import { getTimerState, type ActiveTimerState } from './lib/timer';
-  import type { SessionMode, TrackInfo } from './types/rpc';
+  import type { CollectiveTotals, SessionMode, TrackInfo } from './types/rpc';
   import Icon from './components/Icon.svelte';
   import PalLogo from './components/PalLogo.svelte';
   import HomeView from './views/HomeView.svelte';
-  import LeaderboardView from './views/LeaderboardView.svelte';
+  import LeaderboardView, { type LeaderboardTab } from './views/LeaderboardView.svelte';
   import OnboardingView from './views/OnboardingView.svelte';
   import PrivacyView from './views/PrivacyView.svelte';
   import ProfileView from './views/ProfileView.svelte';
@@ -77,6 +86,50 @@
   let isWaking = $state(false);
   let pendingSyncCount = $state(getPendingFinishes().length);
   let previousNonPrivacyView = $state<AppView>('home');
+  let localActivities = $state<LocalActivityEntry[]>(getLocalActivities(initialRoute.trackId));
+  let weeklyGoal = $state<WeeklyGoal | null>(getWeeklyGoal());
+  let parkMonthTotals = $state<CollectiveTotals | null>(null);
+  let leaderboardInitialTab = $state<LeaderboardTab>('times');
+
+  const weeklyGoalProgress = $derived(
+    weeklyGoal ? computeWeeklyGoalProgress(localActivities, weeklyGoal) : null,
+  );
+
+  function refreshLocalData(targetTrackId: string = trackInfo.id) {
+    localActivities = getLocalActivities(targetTrackId);
+    weeklyGoal = getWeeklyGoal();
+  }
+
+  function recordFinishedOutcomeLocally(outcome: TimerFinishedOutcome) {
+    const id = outcome.kind === 'synced' ? outcome.result.session_id : outcome.sessionId;
+    const durationMs =
+      outcome.kind === 'synced'
+        ? outcome.result.duration_ms
+        : outcome.kind === 'free'
+          ? outcome.durationMs
+          : outcome.clientDurationMs;
+    const status =
+      outcome.kind === 'synced'
+        ? outcome.result.status
+        : outcome.kind === 'free'
+          ? 'valid'
+          : 'unverified';
+    const source = outcome.kind === 'free' ? 'free_run' : 'qr_session';
+
+    upsertLocalActivity({
+      id,
+      trackId: trackInfo.id,
+      source,
+      mode: outcome.mode,
+      laps: outcome.lapsTarget,
+      distanceM: equivalentDistanceM(outcome.lapsTarget, trackInfo.lap_length_m),
+      durationMs,
+      splitsMs: outcome.splitsMs,
+      completedAt: new Date().toISOString(),
+      status,
+    });
+    refreshLocalData();
+  }
 
   const effectiveView = $derived.by((): AppView => {
     if (route.view === 'privacy') return 'privacy';
@@ -97,6 +150,19 @@
     navigateTo(view, trackInfo.id);
   }
 
+  async function refreshCollectiveTotals(trackId: string) {
+    try {
+      const res = await getCollectiveStats({
+        track_id: trackId,
+        period: 'month',
+        secret: profile?.secret ?? null,
+      });
+      parkMonthTotals = res.totals;
+    } catch {
+      // Silenzioso se offline o migrazione non ancora applicata
+    }
+  }
+
   async function refreshTrack(trackId: string) {
     try {
       const fresh = await getTrack({ track_id: trackId });
@@ -108,6 +174,7 @@
         isWaking = true;
       }
     }
+    void refreshCollectiveTotals(trackId);
   }
 
   onMount(() => {
@@ -119,23 +186,35 @@
       route = next;
       if (next.trackId !== trackInfo.id) {
         trackInfo = getCachedTrackInfo(next.trackId) ?? fallbackTrack(next.trackId);
+        refreshLocalData(next.trackId);
         void refreshTrack(next.trackId);
       }
     });
 
     const stopSyncEvents = onSyncQueueStatus((event) => {
       pendingSyncCount = event.pendingCount;
-      if (
-        event.type === 'synced' &&
-        lastOutcome?.kind === 'queued' &&
-        lastOutcome.sessionId === event.session_id
-      ) {
-        lastOutcome = {
-          kind: 'synced',
-          mode: lastOutcome.mode,
-          lapsTarget: lastOutcome.lapsTarget,
-          result: event.result,
-        };
+      if (event.type === 'synced') {
+        const existingLocal = getLocalActivities().find((a) => a.id === event.session_id);
+        if (existingLocal) {
+          upsertLocalActivity({
+            ...existingLocal,
+            durationMs: event.result.duration_ms,
+            status: event.result.status,
+          });
+          refreshLocalData();
+        }
+        if (
+          lastOutcome?.kind === 'queued' &&
+          lastOutcome.sessionId === event.session_id
+        ) {
+          lastOutcome = {
+            kind: 'synced',
+            mode: lastOutcome.mode,
+            lapsTarget: lastOutcome.lapsTarget,
+            splitsMs: lastOutcome.splitsMs,
+            result: event.result,
+          };
+        }
       }
     });
 
@@ -151,30 +230,18 @@
 </script>
 
 <div class="app-shell">
-  <header class="top-bar">
+  <header class="top-bar" class:top-bar-onboarding={effectiveView === 'onboarding'}>
     <div class="brand-block">
       <div class="brand-mark brand-mark-logo" aria-hidden="true">
-        <PalLogo size={40} />
+        <PalLogo size={effectiveView === 'onboarding' ? 68 : 56} />
       </div>
       <div class="brand-copy">
-        <p class="brand-title">Podisti Anonimi Loreto</p>
+        <p class="brand-title">PODISTI ANONIMI LORETO</p>
         <div class="brand-title-row">
           <span class="brand-kicker">{trackInfo.name}</span>
-          <span class="track-pill tabular">{trackInfo.lap_length_m} m</span>
         </div>
       </div>
     </div>
-
-    {#if effectiveView !== 'privacy'}
-      <button
-        type="button"
-        class="btn btn-ghost btn-sm"
-        onclick={() => openView('privacy')}
-      >
-        <Icon name="shield" size={18} />
-        <span>Info e privacy</span>
-      </button>
-    {/if}
   </header>
 
   <main class="view-main">
@@ -187,6 +254,7 @@
           profile = created;
           openView('home');
         }}
+        onOpenLeaderboard={() => openView('leaderboard')}
       />
     {:else if effectiveView === 'timer' && profile && activeTimer}
       <TimerView
@@ -196,6 +264,10 @@
         onFinished={(outcome) => {
           activeTimer = null;
           lastOutcome = outcome;
+          recordFinishedOutcomeLocally(outcome);
+          if (outcome.kind === 'synced') {
+            void refreshCollectiveTotals(trackInfo.id);
+          }
           openView('result');
         }}
         onDiscarded={() => {
@@ -206,9 +278,11 @@
     {:else if effectiveView === 'result' && lastOutcome}
       <ResultView
         {trackInfo}
+        nickname={profile?.nickname}
         outcome={lastOutcome}
         onHome={() => openView('home')}
         onLeaderboard={() => openView('leaderboard')}
+        onLocalDataChanged={() => refreshLocalData()}
       />
     {:else if effectiveView === 'leaderboard'}
       <LeaderboardView
@@ -216,6 +290,7 @@
         {profile}
         initialMode={selectedMode}
         initialLaps={selectedLaps}
+        initialTab={leaderboardInitialTab}
         onBackHome={() => openView(profile ? 'home' : 'onboarding')}
       />
     {:else if effectiveView === 'profile' && profile}
@@ -224,13 +299,17 @@
         {trackInfo}
         onProfileUpdated={(updated) => {
           profile = updated;
+          refreshLocalData();
         }}
         onProfileDeleted={() => {
           profile = null;
           activeTimer = null;
           lastOutcome = null;
+          localActivities = [];
+          weeklyGoal = null;
           openView('onboarding');
         }}
+        onLocalDataChanged={() => refreshLocalData()}
         onBackHome={() => openView('home')}
       />
     {:else if profile}
@@ -242,6 +321,9 @@
         {selectedCountdownSec}
         {isWaking}
         {pendingSyncCount}
+        {weeklyGoalProgress}
+        {localActivities}
+        {parkMonthTotals}
         onSelectMode={(m) => (selectedMode = m)}
         onSelectLaps={(l) => (selectedLaps = l)}
         onSelectCountdown={(sec) => {
@@ -252,7 +334,14 @@
           activeTimer = timer;
           openView('timer');
         }}
-        onOpenLeaderboard={() => openView('leaderboard')}
+        onOpenLeaderboard={() => {
+          leaderboardInitialTab = 'times';
+          openView('leaderboard');
+        }}
+        onOpenCollectiveLeaderboard={() => {
+          leaderboardInitialTab = 'collective';
+          openView('leaderboard');
+        }}
         onOpenProfile={() => openView('profile')}
         onRetryTrack={() => void refreshTrack(trackInfo.id)}
       />
@@ -260,8 +349,19 @@
   </main>
 
   <footer class="app-footer">
-    <span class="tabular">
-      Percorso {trackInfo.name} · Anello {trackInfo.lap_length_m} m · Zero tracciamento
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm footer-privacy-btn"
+      aria-current={effectiveView === 'privacy' ? 'page' : undefined}
+      onclick={() => {
+        if (effectiveView !== 'privacy') openView('privacy');
+      }}
+    >
+      <Icon name="shield" size={17} />
+      <span>Info e privacy</span>
+    </button>
+    <span class="footer-meta">
+      Percorso {trackInfo.name} · Zero tracciamento
     </span>
   </footer>
 </div>
@@ -270,6 +370,7 @@
   .brand-copy {
     display: flex;
     flex-direction: column;
+    gap: 0.2rem;
     min-width: 0;
   }
 
@@ -278,5 +379,25 @@
     align-items: center;
     gap: 0.45rem;
     flex-wrap: wrap;
+  }
+
+  .top-bar-onboarding .brand-copy {
+    align-items: center;
+  }
+
+  .top-bar-onboarding .brand-title-row {
+    justify-content: center;
+  }
+
+  .footer-privacy-btn {
+    padding: 0.45rem 0.9rem;
+  }
+
+  .footer-privacy-btn[aria-current='page'] {
+    background-color: var(--accent-soft);
+  }
+
+  .footer-meta {
+    line-height: 1.35;
   }
 </style>

@@ -5,6 +5,7 @@
 
 import { COUNTDOWN_OPTIONS, DEFAULT_COUNTDOWN_S } from '../config';
 import type { SessionMode, TrackInfo } from '../types/rpc';
+import { sanitizePacerConfig, type PacerConfig } from './pacer';
 
 export const STORAGE_PREFIX = 'pal_v1_';
 
@@ -21,6 +22,8 @@ export interface StoredProfile {
   secret: string;
 }
 
+export type TimerKind = 'qr' | 'free';
+
 export interface ActiveTimerState {
   sessionId: string;
   trackId: string;
@@ -30,6 +33,10 @@ export interface ActiveTimerState {
   splitsMs: number[];
   pendingStopAtClientMs: number | null;
   countdownSec?: number;
+  /** 'qr' (default) per sessioni ufficiali con QR, 'free' per allenamento libero locale. */
+  kind?: TimerKind;
+  /** Lepre virtuale opzionale attiva durante la sessione. */
+  pacer?: PacerConfig;
 }
 
 export interface QueuedFinishItem {
@@ -113,6 +120,10 @@ export function getStoredTimerState(): ActiveTimerState | null {
   ) {
     return null;
   }
+  const kind: TimerKind | undefined =
+    data.kind === 'free' ? 'free' : data.kind === 'qr' ? 'qr' : undefined;
+  const pacer = sanitizePacerConfig(data.pacer);
+
   return {
     sessionId: data.sessionId,
     trackId: data.trackId,
@@ -129,6 +140,8 @@ export function getStoredTimerState(): ActiveTimerState | null {
     ...(typeof data.countdownSec === 'number' && Number.isFinite(data.countdownSec)
       ? { countdownSec: data.countdownSec }
       : {}),
+    ...(kind ? { kind } : {}),
+    ...(pacer ? { pacer } : {}),
   };
 }
 
