@@ -255,6 +255,7 @@
           openView('home');
         }}
         onOpenLeaderboard={() => openView('leaderboard')}
+        onOpenPrivacy={() => openView('privacy')}
       />
     {:else if effectiveView === 'timer' && profile && activeTimer}
       <TimerView

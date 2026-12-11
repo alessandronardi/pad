@@ -716,10 +716,23 @@ test.describe('Classifica Podisti — Full E2E & Privacy/A11y Audit', () => {
     await page.getByRole('button', { name: 'Crea profilo o accedi' }).click();
     await expect(page.getByRole('heading', { name: 'Benvenuto in pista' })).toBeVisible();
 
-    // Reach Privacy from Onboarding & verify local-only camera copy
-    await page.getByRole('button', { name: 'Info e privacy' }).first().click();
+    // Reach Privacy directly from Onboarding 18+/privacy notice & verify GDPR Art. 13/11 copy
+    await expect(
+      page.getByText('Nessuna email, nessun cookie, nessun tracciamento — solo un nickname.'),
+    ).toBeVisible();
+    await expect(page.getByText(/non usare nome e cognome reali/i)).toBeVisible();
+    await expect(page.getByText(/dichiari di avere almeno 18 anni/i)).toBeVisible();
+    await page.getByRole('link', { name: 'Informativa privacy' }).click();
     await expect(page.getByRole('heading', { name: 'Info e privacy' })).toBeVisible();
-    await expect(page.getByText('giastspam@gmail.com')).toBeVisible();
+    await expect(page.getByText('Alessandro Nardi')).toBeVisible();
+    await expect(page.getByText('giastspam@gmail.com').first()).toBeVisible();
+    await expect(page.getByText(/Supabase/)).toBeVisible();
+    await expect(page.getByText(/Cloudflare Pages/)).toBeVisible();
+    await expect(page.getByText(/art\. 6\.1\.b GDPR/)).toBeVisible();
+    await expect(page.getByText(/artt\. 15–22 GDPR/)).toBeVisible();
+    await expect(page.getByText(/garanteprivacy\.it/)).toBeVisible();
+    await expect(page.getByText(/art\. 11 GDPR/).first()).toBeVisible();
+    await expect(page.getByText(/micro-diario/i)).toBeVisible();
     await expect(page.getByText(/Fotocamera solo in locale per il QR/)).toBeVisible();
     await assertPrivacyAndAccessibility(page, context, disallowed);
     await page.getByRole('button', { name: 'Indietro' }).click();

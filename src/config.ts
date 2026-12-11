@@ -52,8 +52,11 @@ export const LONG_DISTANCE_MIN_PACE_WALK_S_PER_KM = 300;
 /** Passo massimo plausibile sulle lunghe distanze (25:00/km). */
 export const LONG_DISTANCE_MAX_PACE_S_PER_KM = 1500;
 
+/** Titolare del trattamento mostrato nella pagina Info e privacy. */
+export const PRIVACY_CONTROLLER = 'Alessandro Nardi';
+
 /** Contatto mostrato nella pagina Info e privacy. */
-export const PRIVACY_CONTACT: string | null = 'giastspam@gmail.com';
+export const PRIVACY_CONTACT = 'giastspam@gmail.com';
 
 /** URL pubblico del progetto Supabase. */
 export const SUPABASE_URL: string = import.meta.env.VITE_SUPABASE_URL ?? '';

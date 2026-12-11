@@ -13,7 +13,7 @@ Web app progressiva (PWA) gratuita e amatoriale per cronometrare i giri al parco
 
 ## Principi di privacy e accessibilità
 
-- **Nessun dato personale**: per partecipare servono solo un nickname scelto liberamente e un codice segreto di recupero generato sul dispositivo.
+- **Minimizzazione dei dati**: nessuna email e nessun dato anagrafico; per partecipare servono solo un nickname pseudonimizzato scelto liberamente e un codice segreto di recupero generato sul dispositivo.
 - **Zero tracciamento**: nessun cookie, nessuna geolocalizzazione GPS, nessun font o script caricato da server esterni.
 - **Mobile-first ad alto contrasto**: interfaccia progettata per l'uso a una mano all'aperto, con supporto nativo a tema chiaro (leggibile sotto luce solare diretta) e tema scuro, controlli touch con altezza minima di 48 px, icone vettoriali SVG proprietarie e rispetto di `prefers-reduced-motion`.
 

@@ -2,6 +2,7 @@
   import Icon from '../components/Icon.svelte';
   import { formatSecret, generateSecret, isValidSecret, normalizeSecret } from '../lib/crypto';
   import { validateNicknameClient } from '../lib/pace';
+  import { buildRouteUrl } from '../lib/router';
   import { createProfile, getMyStats, RpcError } from '../lib/rpc';
   import { saveStoredProfile, type StoredProfile } from '../lib/storage';
 
@@ -9,9 +10,10 @@
     trackId: string;
     onComplete: (profile: StoredProfile) => void;
     onOpenLeaderboard: () => void;
+    onOpenPrivacy: () => void;
   }
 
-  let { trackId, onComplete, onOpenLeaderboard }: Props = $props();
+  let { trackId, onComplete, onOpenLeaderboard, onOpenPrivacy }: Props = $props();
 
   let screenMode = $state<'create' | 'restore'>('create');
   let nickname = $state('');
@@ -148,7 +150,7 @@
         <ul class="feature-list">
           <li>
             <Icon name="shield" size={18} />
-            <span>Nessuna email, nessun cookie, nessun dato personale.</span>
+            <span>Nessuna email, nessun cookie, nessun tracciamento — solo un nickname.</span>
           </li>
           <li>
             <Icon name="lap" size={18} />
@@ -167,13 +169,15 @@
             class="input"
             type="text"
             bind:value={nickname}
-            placeholder="Es. MarcoRun"
+            placeholder="Es. Freccia290"
             maxlength="20"
             autocomplete="off"
             autocapitalize="words"
             disabled={loading}
           />
-          <p class="field-hint">Visibile nella classifica pubblica del percorso.</p>
+          <p class="field-hint">
+            Visibile nella classifica pubblica del percorso. Ti invitiamo a non usare nome e cognome reali.
+          </p>
         </div>
 
         {#if errorMsg}
@@ -185,6 +189,17 @@
       </div>
 
       <div class="thumb-zone">
+        <p class="onboarding-legal-note">
+          Creando il profilo dichiari di avere almeno 18 anni e di aver preso visione dell'<a
+            href={buildRouteUrl(trackId, 'privacy')}
+            class="inline-link"
+            onclick={(event) => {
+              event.preventDefault();
+              onOpenPrivacy();
+            }}
+          >Informativa privacy</a>.
+        </p>
+
         <button type="submit" class="btn btn-primary btn-block" disabled={loading}>
           {loading ? 'Creazione in corso...' : 'Crea profilo'}
         </button>
@@ -303,5 +318,24 @@
   .feature-list li :global(.icon) {
     color: var(--accent);
     margin-top: 0.12rem;
+  }
+
+  .onboarding-legal-note {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+    text-align: center;
+  }
+
+  .inline-link {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .inline-link:hover {
+    color: var(--accent-hover);
   }
 </style>
